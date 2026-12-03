@@ -385,7 +385,8 @@ entity spawns and parallax. It is the same panel as `phxtmap`
   writes a PNG of cols × rows tiles next to the map, optionally starting from the swatch colours,
   links it to the map, and opens it for painting.
 - **Layers tab**: visibility (editor-only), add, delete, reorder, rename, and parallax factors.
-  The **last layer is the gameplay layer** that the game's physics collides with.
+  The **last layer is the gameplay layer** that physics collides with. **Add** inserts a backdrop
+  below it.
 - **Spawns tab**: the type to place comes from every prefab table's name column in the project, plus
   player/coin/enemy/spike and the map's own types. It lists the spawns and has an inspector for
   name, type, x/y and w/h.

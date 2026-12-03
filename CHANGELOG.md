@@ -20,6 +20,8 @@ All notable changes to Phosphorus are documented here. The format follows
   nested source roots, and keep bundle identity stable across display renames. Custom projects
   expose only supported launches; existing generated projects remain compatible.
 
+- Adding a map layer in Studio leaves the gameplay collision layer on top.
+
 - GBA PPU texture tiles and palette slots are reclaimed on destruction; failed uploads roll
   back palette claims. Retained maps pin their tilesets and repeated level reloads reuse
   bounded resources. Texture handles are now opaque 32-bit values to reject stale PPU IDs.

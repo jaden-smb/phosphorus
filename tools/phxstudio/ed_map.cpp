@@ -158,7 +158,7 @@ public:
     std::vector<Action> actions() override {
         std::vector<Action> a;
         a.push_back({ "Resize map...", "", [this] { want_resize_ = true; } });
-        a.push_back({ "Add layer", "", [this] { doc.push_undo(); doc.add_layer(""); hidden_.push_back(false); layer_ = int(doc.layers.size()) - 1; } });
+        a.push_back({ "Add layer", "", [this] { add_backdrop_layer(); } });
         a.push_back({ "Fit map in view", "F", [this] { cv_.fitted = false; } });
         a.push_back({ "Edit the brush tile", "", [this] { want_edit_tile_ = true; }, ts_real && can_open_ });
         a.push_back({ "Edit the tileset", "", [this] { want_edit_tileset_ = true; }, ts_real && can_open_ });
@@ -383,6 +383,15 @@ private:
                 col_.drawn[i] = G[i];
             }
     }
+    void add_backdrop_layer() {
+        doc.push_undo();
+        const int last = int(doc.layers.size());
+        doc.add_layer("");
+        doc.move_layer(last, -1);
+        hidden_.insert(hidden_.end() - 1, false);
+        layer_ = last - 1;
+    }
+
     void after_structure_change() {
         if (hidden_.size() != doc.layers.size()) hidden_.resize(doc.layers.size(), false);
         layer_ = std::max(0, std::min(layer_, int(doc.layers.size()) - 1));
@@ -884,9 +893,8 @@ private:
         }
         y += 4;
         Gui::Row row(Rect{ b.x, y, b.w, 12 }, 3);
-        if (g.button(row.take(34), "+ add", Btn{ false, true, false, 0, "Add a layer on top (becomes the new gameplay layer!)" })) {
-            doc.push_undo(); doc.add_layer(""); hidden_.push_back(false); layer_ = int(doc.layers.size()) - 1;
-        }
+        if (g.button(row.take(34), "+ add", Btn{ false, true, false, 0, "Add a backdrop below the gameplay layer" }))
+            add_backdrop_layer();
         if (g.button(row.take(34), "delete", Btn{ false, n > 1, false, 0, "Delete the selected layer" }) && n > 1) {
             doc.push_undo(); doc.remove_layer(layer_); after_structure_change();
         }
