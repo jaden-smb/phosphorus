@@ -45,6 +45,7 @@ public:
     // The engine's public API folders for read-only browsing: (module, absolute include dir).
     virtual std::vector<std::pair<std::string, std::string>> api_dirs() { return {}; }
     virtual std::string project_name() const { return ""; }
+    virtual std::string default_new_folder(bool /*code*/) const { return {}; }
     virtual uint64_t ticks() const = 0;                    // 60 Hz animation clock
     virtual void toast(const std::string& msg, Toast t = Toast::Info) = 0;
     // A modal dialog: `body` is called every frame with the content rect until it returns false.

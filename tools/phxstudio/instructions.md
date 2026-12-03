@@ -103,6 +103,9 @@ make game-export PROJECT=path/to/project [EXPORT=pc|gba|psp]   # a folder + .zip
 make project-budget PROJECT=path/to/project [BUDGET_FRAMES=1800]  # measure it as PC, GBA and PSP (the Budget view)
 ```
 
+New asset and code dialogs start in the first declared asset or source folder unless a folder is
+selected in the Explorer.
+
 **Exporting** (Run > **Export for PC / GBA / PSP**, or `make game-export`) makes what you hand to
 players, in `<project>/dist/`:
 - **PC**: a release build (`PHX_BUILD_RELEASE`), `build/<name>.phxp` beside it, and on Windows

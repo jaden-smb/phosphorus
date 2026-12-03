@@ -14,6 +14,8 @@ All notable changes to Phosphorus are documented here. The format follows
   sprite/font sheets and cross-type names remain valid; failed bakes remove stale tier bundles
   and generated data, and repeated valid bakes produce deterministic bundles.
 
+- Studio's New dialogs default to the project's first asset or source folder.
+
 - Game projects share Studio metadata parsing with build/bake/export tools, compile declared
   nested source roots, and keep bundle identity stable across display renames. Custom projects
   expose only supported launches; existing generated projects remain compatible.

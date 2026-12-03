@@ -43,6 +43,10 @@ std::string config_dir() {
     return "";
 }
 
+std::string new_folder(Host& h, const std::string& selected, bool code = false) {
+    return selected.empty() ? h.default_new_folder(code) : selected;
+}
+
 // A name the user typed -> a safe file stem (letters, digits, _ and -).
 std::string clean_stem(const std::string& s) {
     std::string o;
@@ -693,7 +697,7 @@ void Workspace::quick_open(Host& h) {
 void Workspace::new_sprite(Host& h, const std::string& dir0) {
     struct St { std::string name = "hero", dir; int fw = 16, fh = 16, frames = 4; bool json = false; int pal = 0; std::string err; };
     auto st = std::make_shared<St>();
-    st->dir = dir0;
+    st->dir = new_folder(h, dir0);
     h.modal("New sprite", 330, 170, [this, &h, st](Gui& g, Rect body) {
         Form f(g, body);
         g.text_field(g.id("ns-name"), f.row("name"), st->name, "e.g. hero");
@@ -741,7 +745,7 @@ void Workspace::new_sprite(Host& h, const std::string& dir0) {
 void Workspace::new_image(Host& h, const std::string& dir0) {
     struct St { std::string name = "tiles", dir; int w = 128, hh = 64; std::string err; };
     auto st = std::make_shared<St>();
-    st->dir = dir0;
+    st->dir = new_folder(h, dir0);
     h.modal("New image / tileset", 320, 132, [this, &h, st](Gui& g, Rect body) {
         Form f(g, body);
         g.text_field(g.id("ni-name"), f.row("name"), st->name, "e.g. tiles");
@@ -792,7 +796,7 @@ static bool create_text(Host& h, const std::string& path, const std::string& tex
 void Workspace::new_font(Host& h, const std::string& dir0) {
     struct St { std::string name = "font", dir; std::string err; };
     auto st = std::make_shared<St>();
-    st->dir = dir0;
+    st->dir = new_folder(h, dir0);
     h.modal("New font", 330, 120, [this, &h, st](Gui& g, Rect body) {
         Form f(g, body);
         g.text_field(g.id("nf-name"), f.row("name"), st->name, "e.g. font");
@@ -830,7 +834,7 @@ void Workspace::new_font(Host& h, const std::string& dir0) {
 void Workspace::new_sfx(Host& h, const std::string& dir0) {
     struct St { std::string name = "blip", dir; int kind = 6; std::string err; };
     auto st = std::make_shared<St>();
-    st->dir = dir0;
+    st->dir = new_folder(h, dir0);
     h.modal("New sound effect", 330, 120, [this, &h, st](Gui& g, Rect body) {
         Form f(g, body);
         g.text_field(g.id("ns-name"), f.row("name"), st->name, "e.g. coin");
@@ -858,7 +862,7 @@ void Workspace::new_sfx(Host& h, const std::string& dir0) {
 void Workspace::new_song(Host& h, const std::string& dir0) {
     struct St { std::string name = "music", dir; std::string err; };
     auto st = std::make_shared<St>();
-    st->dir = dir0;
+    st->dir = new_folder(h, dir0);
     h.modal("New song", 330, 110, [this, &h, st](Gui& g, Rect body) {
         Form f(g, body);
         g.text_field(g.id("ng-name"), f.row("name"), st->name, "e.g. level1");
@@ -885,7 +889,7 @@ void Workspace::new_song(Host& h, const std::string& dir0) {
 void Workspace::new_dialogue(Host& h, const std::string& dir0) {
     struct St { std::string name = "dialogue", dir; std::string err; };
     auto st = std::make_shared<St>();
-    st->dir = dir0;
+    st->dir = new_folder(h, dir0);
     h.modal("New dialogue", 340, 118, [this, &h, st](Gui& g, Rect body) {
         Form f(g, body);
         g.text_field(g.id("nd-name"), f.row("name"), st->name, "e.g. dialogue");
@@ -913,7 +917,7 @@ void Workspace::new_map(Host& h, const std::string& dir0) {
     struct St { std::string name = "level1", dir; int w = 32, hh = 20, tw = 8, th = 8; int tileset = 0; std::string err;
                 std::vector<std::string> pngs; };
     auto st = std::make_shared<St>();
-    st->dir = dir0;
+    st->dir = new_folder(h, dir0);
     st->pngs.push_back("(none - coloured swatches)");
     for (const std::string& p : h.files_with({ ".png" })) st->pngs.push_back(p);
     h.modal("New tilemap", 360, 172, [this, &h, st](Gui& g, Rect body) {
@@ -963,7 +967,7 @@ void Workspace::new_map(Host& h, const std::string& dir0) {
 void Workspace::new_table(Host& h, const std::string& dir0) {
     struct St { std::string name = "prefabs", dir, sname = "Prefab", fields = "type:str16, hp:u16, speed:u8, damage:u8"; std::string err; };
     auto st = std::make_shared<St>();
-    st->dir = dir0;
+    st->dir = new_folder(h, dir0);
     h.modal("New data table", 380, 158, [this, &h, st](Gui& g, Rect body) {
         Form f(g, body, 76);
         g.text_field(g.id("nt-name"), f.row("file name"), st->name, "e.g. prefabs");
@@ -1011,7 +1015,8 @@ void Workspace::new_table(Host& h, const std::string& dir0) {
 void Workspace::new_code(Host& h, const std::string& dir0) {
     struct St { std::string path; std::string err; bool first = true; };
     auto st = std::make_shared<St>();
-    st->path = dir0.empty() ? "" : dir0 + "/";
+    const std::string folder = new_folder(h, dir0, true);
+    if (!folder.empty()) st->path = folder + "/";
     h.modal("New file", 360, 100, [this, &h, st](Gui& g, Rect body) {
         Form f(g, body, 40);
         const uint32_t id = g.id("nc-path");

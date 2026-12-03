@@ -256,6 +256,7 @@ struct StudioHost final : Host {
     Access access(const std::string& path_abs) override;
     std::vector<std::pair<std::string, std::string>> api_dirs() override;
     std::string project_name() const override;
+    std::string default_new_folder(bool code) const override;
     uint64_t ticks() const override;
     void toast(const std::string& msg, Toast t) override;
     void modal(const std::string& title, int w, int h, std::function<bool(twk::Gui&, twk::Rect)> body) override;
@@ -3129,6 +3130,10 @@ const std::string& StudioHost::root() const { return s->ws_root; }
 Access StudioHost::access(const std::string& path_abs) { return s->policy.access(path_abs); }
 std::vector<std::pair<std::string, std::string>> StudioHost::api_dirs() { return s->api_dirs(); }
 std::string StudioHost::project_name() const { return s->has_project ? s->project.name : std::string(); }
+std::string StudioHost::default_new_folder(bool code) const {
+    const auto& roots = code ? s->project.source : s->project.assets;
+    return s->has_project && !roots.empty() ? roots.front() : std::string();
+}
 uint64_t StudioHost::ticks() const { return s->ticks; }
 void StudioHost::toast(const std::string& msg, Toast t) { s->toast(msg, t); }
 void StudioHost::modal(const std::string& title, int w, int h, std::function<bool(twk::Gui&, twk::Rect)> body) {
