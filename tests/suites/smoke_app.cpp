@@ -151,7 +151,8 @@ bool game_config_policy_ok() {
          pc.width == 320 && pc.height == 200 && std::string(pc.title) == "configured";
     const Config gba = game_config(g, kTargetGba);                // proven budgets, the LCD's size
     ok = ok && gba.total_ram == (160u << 10) && g.seen_ram == (160u << 10) && gba.frame_scratch == (4u << 10) &&
-         gba.max_entities == 256 && gba.width == 240 && gba.height == 160 && gba.validate() == Status::Ok;
+         gba.max_entities == kTargetGba.max_entities && gba.width == 240 && gba.height == 160 &&
+         gba.validate() == Status::Ok;
     g.want_entities = 100;                                        // a game may still change a budget
     ok = ok && game_config(g, kTargetGba).max_entities == 100;
     const Config psp = game_config(g, kTargetPsp);                // any size up to the screen

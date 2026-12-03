@@ -165,5 +165,18 @@ int main() {
         std::printf("[project][ERROR] the game made no sound\n");
         return 3;
     }
+    if (rc == 0) {
+        if (const char* limit = std::getenv("PHX_ARENA_MAX_PERCENT")) {
+            const auto& peak = app.peaks();
+            const auto used = peak.arena_used - host_only;
+            const auto capacity = peak.arena_capacity - host_only;
+            const unsigned percent = unsigned(std::atoi(limit));
+            const bool fits = used * 100 <= capacity * percent;
+            std::printf("[project] arena headroom: %llu/%llu bytes (limit %u%%): %s\n",
+                        (unsigned long long)used, (unsigned long long)capacity, percent,
+                        fits ? "PASS" : "FAIL");
+            if (!fits) return 5;
+        }
+    }
     return rc;
 }

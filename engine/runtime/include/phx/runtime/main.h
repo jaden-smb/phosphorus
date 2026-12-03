@@ -42,8 +42,9 @@ struct TargetProfile {
 // PC (SDL window): the capability tier's budgets, any resolution.
 inline constexpr TargetProfile kTargetDesktop{ "desktop", 0, 0, 0, 0, 0, 0, 0 };
 // GBA on the native PPU: a 160 KB EWRAM arena (the rest of EWRAM holds the PPU's streamed
-// tiles and the stack's neighbours), always the 240x160 LCD.
-inline constexpr TargetProfile kTargetGba{ "gba", 160u << 10, 4u << 10, 256, 240, 160, 128, 2 };
+// tiles and the stack's neighbours), always the 240x160 LCD. Leave room for game-defined
+// ECS stores, each of which scales with the configured entity count.
+inline constexpr TargetProfile kTargetGba{ "gba", 160u << 10, 4u << 10, 128, 240, 160, 128, 2 };
 // PSP (software renderer, 2x-scaled when the resolution fits): a 4 MB arena out of the
 // EBOOT's 16 MB heap; any resolution up to 480x272.
 inline constexpr TargetProfile kTargetPsp{ "psp", 4u << 20, 64u << 10, 1024, 0, 0, 1024, 8 };

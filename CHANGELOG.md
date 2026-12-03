@@ -30,6 +30,8 @@ All notable changes to Phosphorus are documented here. The format follows
 
 ### Changed
 
+- The GBA game profile defaults to 128 entity slots instead of 256, leaving room for game-defined components in the 160 KB arena.
+
 - Renamed the engine to **Phosphorus Engine** and the editor to **Phosphorus Studio**.
   CMake SDK packages and release archives now use `phosphorus`; `phx` APIs, commands,
   filenames, and asset formats remain unchanged.
