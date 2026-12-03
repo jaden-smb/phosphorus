@@ -1,0 +1,8 @@
+{ "budget": 1, "target": "desktop", "title": "Phosphorus Adventure", "frames": 1800, "width": 240, "height": 160,
+  "arena": { "used": 40129688, "capacity": 268435104 },
+  "frame_scratch": { "peak": 0, "capacity": 8388608 },
+  "entities": { "peak": 7, "max": 65536 },
+  "sprites": { "peak": 44, "max": 16384, "dropped": 0 },
+  "tiles_peak": 118, "batches_peak": 1,
+  "audio": { "sounds": 30, "peak": 20286, "channels": 32 },
+  "log": { "warnings": 0, "errors": 0 } }

@@ -1,0 +1,9 @@
+wait 8
+key ctrl+3
+click 45 73
+wait 6000
+shot /tmp/phx-audit-build-result.ppm
+click 146 73
+wait 9000
+shot /tmp/phx-audit-bake-result.ppm
+quit

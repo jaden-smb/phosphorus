@@ -1,0 +1,44 @@
+lantern-relay-linux.zip: CRC bad member = None
+  lantern_relay-linux/README.txt: bytes=401, mode=100644
+  lantern_relay-linux/lantern_relay: bytes=1422816, mode=100755
+  lantern_relay-linux/build/lantern_relay.phxp: bytes=236216, mode=100644
+  sha256=413c6277a1840682a45ad6b0ab5113071de146475d125011421e557cebf58952
+lantern-relay-gba.zip: CRC bad member = None
+  lantern_relay-gba/README.txt: bytes=239, mode=100644
+  lantern_relay-gba/lantern_relay.gba: bytes=316320, mode=100755
+  sha256=39bfd6bec2323b194b12afe2adbf542c6e2a3d4b72152f714eb666475c752e71
+Relocated executable dependencies:
+	linux-vdso.so.1 (0x00007f5602830000)
+	libSDL2-2.0.so.0 => /usr/lib/libSDL2-2.0.so.0 (0x00007f5602772000)
+	libstdc++.so.6 => /usr/lib/libstdc++.so.6 (0x00007f5602400000)
+	libm.so.6 => /usr/lib/libm.so.6 (0x00007f56022c9000)
+	libgcc_s.so.1 => /usr/lib/libgcc_s.so.1 (0x00007f5602745000)
+	libc.so.6 => /usr/lib/libc.so.6 (0x00007f5602000000)
+	/lib64/ld-linux-x86-64.so.2 => /usr/lib64/ld-linux-x86-64.so.2 (0x00007f5602832000)
+
+Studio processes at independent final verification:
+(none)
+Final independent self-test exit=0
+[phx.sdl] init 'Lantern Relay' 240x160 SW (window 720x480, vsync=1)
+[phx.sdl][INFO ] Phosphorus boot: 'Lantern Relay'  ram=2048KB  sim=60Hz  ents=128
+[phx.sdl][INFO ] level: 30x20 tiles, 2 layer(s), 7 entities (5 prefab types)
+[phx.sdl][INFO ] RELAY_AUDIT ok: GUI-reflected scalar/int/bool/hash values reach runtime
+[phx.sdl][INFO ] RELAY_AUDIT ok: GUI attaches project-defined enemy component
+[phx.sdl][INFO ] RELAY_AUDIT ok: project-owned controller, input and physics execute
+[phx.sdl][INFO ] RELAY_AUDIT ok: project-owned ECS enemy system executes
+[phx.sdl][INFO ] RELAY_AUDIT ok: custom pause stops physics
+[phx.sdl][INFO ] RELAY_AUDIT ok: custom collectible contacts update game state
+[phx.sdl][INFO ] RELAY_AUDIT ok: custom coin-gated victory condition
+[phx.sdl][INFO ] level: 30x20 tiles, 2 layer(s), 7 entities (5 prefab types)
+[phx.sdl][INFO ] RELAY_AUDIT ok: custom health and lose condition
+[phx.sdl][INFO ] level: 30x20 tiles, 2 layer(s), 7 entities (5 prefab types)
+[phx.sdl][INFO ] relay save: OK coins=1 hp=3
+[phx.sdl][INFO ] RELAY_AUDIT ok: public save seam writes project-owned versioned data
+[phx.sdl][INFO ] level: 30x20 tiles, 2 layer(s), 7 entities (5 prefab types)
+[phx.sdl][INFO ] relay continue: coins=1 hp=3
+[phx.sdl][INFO ] RELAY_AUDIT ok: public load seam restores progress
+[phx.sdl][INFO ] RELAY_AUDIT ok: public dialogue runner integrates with custom game
+[phx.sdl][INFO ] RELAY_AUDIT ok: public runtime input remapping
+[phx.sdl][INFO ] RELAY_AUDIT ok: public audio queue receives custom gameplay events
+[phx.sdl][INFO ] RELAY_AUDIT PASS checks=13 failures=0
+[phx.sdl][INFO ] Phosphorus shutdown after 57 frames

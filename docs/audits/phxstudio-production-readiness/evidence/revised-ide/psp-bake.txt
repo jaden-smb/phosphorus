@@ -1,0 +1,54 @@
+  + sound   coin         3969 frames @ 22050 Hz  (/tmp/phx-ide-audit/lantern_relay/assets/coin.sfx, sfx square)
+phxsnd: wrote /tmp/phx-ide-audit/lantern_relay/build/intermediate/t1/Sound/coin.phxsnd
+  ~ texture coin         tier-1 encode: RGBA8 swizzled (GU block order)
+  + sprite  coin         sheet 'coin' 8x8, 1 clips  (/tmp/phx-ide-audit/lantern_relay/assets/coin.sprdef)
+phxsprite: wrote /tmp/phx-ide-audit/lantern_relay/build/intermediate/t1/Sprite/coin.phxspr
+  + table   flow         4 x Screen (177-byte stride)  (/tmp/phx-ide-audit/lantern_relay/assets/flow.json)
+  + header  /tmp/phx-ide-audit/lantern_relay/build/gen/flow.gen.h
+phxbin: wrote /tmp/phx-ide-audit/lantern_relay/build/intermediate/t1/Blob/flow.phxbin
+  ~ texture font         tier-1 encode: RGBA8 swizzled (GU block order)
+  + font    font         sheet 'font', 96 glyphs from ' ', proportional, line 9  (/tmp/phx-ide-audit/lantern_relay/assets/font.font)
+phxsprite: wrote /tmp/phx-ide-audit/lantern_relay/build/intermediate/t1/Font/font.phxspr
+  ~ texture hero         tier-1 encode: RGBA8 swizzled (GU block order)
+  + sprite  hero         sheet 'hero' 16x16, 4 clips, 6 transitions  (/tmp/phx-ide-audit/lantern_relay/assets/hero.sprdef)
+phxsprite: wrote /tmp/phx-ide-audit/lantern_relay/build/intermediate/t1/Sprite/hero.phxspr
+  + sound   jump         3969 frames @ 22050 Hz  (/tmp/phx-ide-audit/lantern_relay/assets/jump.sfx, sfx square)
+phxsnd: wrote /tmp/phx-ide-audit/lantern_relay/build/intermediate/t1/Sound/jump.phxsnd
+  + tilemap level        30x20 tiles x2 layers (parallax) (tile collision flags), tileset 'tiles'  (/tmp/phx-ide-audit/lantern_relay/assets/level.tmj, Tiled)
+  + spawns  level        7 objects, 1 properties  (/tmp/phx-ide-audit/lantern_relay/assets/level.tmj)
+phxtile: wrote /tmp/phx-ide-audit/lantern_relay/build/intermediate/t1/Tilemap/level.phxtmap
+  + table   prefabs      5 x Prefab (176-byte stride)  (/tmp/phx-ide-audit/lantern_relay/assets/prefabs.json)
+  + header  /tmp/phx-ide-audit/lantern_relay/build/gen/prefabs.gen.h
+phxbin: wrote /tmp/phx-ide-audit/lantern_relay/build/intermediate/t1/Blob/prefabs.phxbin
+  ~ texture slime        tier-1 encode: RGBA8 swizzled (GU block order)
+  + sprite  slime        sheet 'slime' 16x16, 1 clips  (/tmp/phx-ide-audit/lantern_relay/assets/slime.sprdef)
+phxsprite: wrote /tmp/phx-ide-audit/lantern_relay/build/intermediate/t1/Sprite/slime.phxspr
+  + sound   theme        88192 frames @ 22050 Hz  (/tmp/phx-ide-audit/lantern_relay/assets/theme.song, song: 32 rows, 4.0 s)
+phxsnd: wrote /tmp/phx-ide-audit/lantern_relay/build/intermediate/t1/Sound/theme.phxsnd
+  ~ texture coin         tier-1 encode: RGBA8 swizzled (GU block order)
+  + texture coin         16x8  (/tmp/phx-ide-audit/lantern_relay/assets/coin.png, PNG)
+  + merged  coin         1 asset(s)  (/tmp/phx-ide-audit/lantern_relay/build/intermediate/t1/Sound/coin.phxsnd)
+  + merged  coin         2 asset(s)  (/tmp/phx-ide-audit/lantern_relay/build/intermediate/t1/Sprite/coin.phxspr)
+  + dialog  dialogue     1 conversations, 4 lines, 3 choices  (/tmp/phx-ide-audit/lantern_relay/assets/dialogue.dlg)
+  ~ texture door         tier-1 encode: RGBA8 swizzled (GU block order)
+  + texture door         16x16  (/tmp/phx-ide-audit/lantern_relay/assets/door.png, PNG)
+  + merged  flow         1 asset(s)  (/tmp/phx-ide-audit/lantern_relay/build/intermediate/t1/Blob/flow.phxbin)
+  + merged  font         2 asset(s)  (/tmp/phx-ide-audit/lantern_relay/build/intermediate/t1/Font/font.phxspr)
+  ~ texture font         tier-1 encode: RGBA8 swizzled (GU block order)
+  + texture font         128x48  (/tmp/phx-ide-audit/lantern_relay/assets/font.png, PNG)
+  ~ texture hero         tier-1 encode: RGBA8 swizzled (GU block order)
+  + texture hero         96x16  (/tmp/phx-ide-audit/lantern_relay/assets/hero.png, PNG)
+  + merged  hero         2 asset(s)  (/tmp/phx-ide-audit/lantern_relay/build/intermediate/t1/Sprite/hero.phxspr)
+  + merged  jump         1 asset(s)  (/tmp/phx-ide-audit/lantern_relay/build/intermediate/t1/Sound/jump.phxsnd)
+  + merged  level        2 asset(s)  (/tmp/phx-ide-audit/lantern_relay/build/intermediate/t1/Tilemap/level.phxtmap)
+  + merged  prefabs      1 asset(s)  (/tmp/phx-ide-audit/lantern_relay/build/intermediate/t1/Blob/prefabs.phxbin)
+  ~ texture sign         tier-1 encode: RGBA8 swizzled (GU block order)
+  + texture sign         16x16  (/tmp/phx-ide-audit/lantern_relay/assets/sign.png, PNG)
+  ~ texture slime        tier-1 encode: RGBA8 swizzled (GU block order)
+  + texture slime        32x16  (/tmp/phx-ide-audit/lantern_relay/assets/slime.png, PNG)
+  + merged  slime        2 asset(s)  (/tmp/phx-ide-audit/lantern_relay/build/intermediate/t1/Sprite/slime.phxspr)
+  + merged  theme        1 asset(s)  (/tmp/phx-ide-audit/lantern_relay/build/intermediate/t1/Sound/theme.phxsnd)
+  ~ texture tiles        tier-1 encode: RGBA8 swizzled (GU block order)
+  + texture tiles        64x8  (/tmp/phx-ide-audit/lantern_relay/assets/tiles.png, PNG)
+phxpack: wrote /tmp/phx-ide-audit/lantern_relay/build/lantern_relay.t1.phxp.pending  (19 assets, target tier 1)
+bake_project: 18 inputs -> build/lantern_relay.t1.phxp

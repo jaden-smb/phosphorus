@@ -1,0 +1,1 @@
+6026fee29df0e0d99097be7bd7620fe7322eaa8a58895aceef87f482617df40c  /tmp/phx-production-audit/phosphorus_adventure/assets/hero.png

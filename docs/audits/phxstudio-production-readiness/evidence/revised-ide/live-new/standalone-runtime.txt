@@ -1,0 +1,5 @@
+[phx.sdl] init 'Lantern Relay' 240x160 SW (window 720x480, vsync=1)
+[phx.sdl][INFO ] Phosphorus boot: 'Lantern Relay'  ram=2048KB  sim=60Hz  ents=128
+[phx.sdl][INFO ] level: 30x20 tiles, 2 layer(s), 7 entities (5 prefab types)
+[phx.sdl][INFO ] relay save: OK coins=2 hp=3
+[phx.sdl][INFO ] Phosphorus shutdown after 386 frames

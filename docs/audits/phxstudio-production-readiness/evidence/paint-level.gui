@@ -1,0 +1,53 @@
+wait 8
+key ctrl+p
+type cavern.tmj
+wait 3
+key enter
+wait 4
+click 752 72
+click 811 122
+key r
+drag 213 634 709 666 12
+click 784 72
+click 811 122
+key r
+drag 405 586 453 602 5
+click 816 72
+click 900 122
+key b
+click 645 618
+key t
+click 253 610
+wait 3
+shot /tmp/phx-audit-cavern-player.ppm
+click 830 60
+wait 2
+shot /tmp/phx-audit-prefab-dropdown.ppm
+key escape
+click 693 610
+click 830 145
+key ctrl+a
+type door
+key tab
+key t
+click 485 610
+click 830 145
+key ctrl+a
+type coin
+key tab
+key t
+click 565 610
+click 830 145
+key ctrl+a
+type slime
+key tab
+key t
+click 317 610
+click 830 145
+key ctrl+a
+type sign
+key tab
+key ctrl+s
+wait 4
+shot /tmp/phx-audit-cavern-authored.ppm
+quit

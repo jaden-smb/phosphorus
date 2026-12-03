@@ -1,0 +1,8 @@
+{ "budget": 1, "target": "gba", "title": "Tmpl", "frames": 1800, "width": 240, "height": 160,
+  "arena": { "used": 156312, "capacity": 163488 },
+  "frame_scratch": { "peak": 0, "capacity": 4096 },
+  "entities": { "peak": 7, "max": 256 },
+  "sprites": { "peak": 33, "max": 128, "dropped": 0 },
+  "tiles_peak": 118, "batches_peak": 1,
+  "audio": { "sounds": 31, "peak": 20292, "channels": 2 },
+  "log": { "warnings": 0, "errors": 0 } }

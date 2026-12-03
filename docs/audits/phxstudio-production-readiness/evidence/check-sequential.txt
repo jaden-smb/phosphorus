@@ -1,0 +1,652 @@
+
+Phosphorus Engine — foundation test suite (158 cases)
+------------------------------------------------
+  • fixed_int_roundtrip
+  • fixed_add_sub
+  • fixed_mul_div
+  • fixed_sqrt
+  • fixed_sin_cos
+  • fixed_reciprocal
+  • fixed_compare
+  • vec2_add_sub_dot
+  • aabb_overlaps_and_center
+  • mat3_identity_apply_is_noop
+  • mat3_translate
+  • mat3_scale
+  • arena_basic
+  • arena_alignment
+  • arena_make
+  • pool_alloc_free_reuse
+  • pool_exhaustion
+  • object_pool_ctor_dtor
+  • stack_scope_raii
+  • memory_root_boot
+  • no_fragmentation_churn
+  • ecs_spawn_despawn
+  • ecs_generation_guards_stale_handle
+  • ecs_components_add_get_remove
+  • ecs_despawn_clears_components
+  • ecs_each_iteration
+  • ecs_each_mutation
+  • ecs_deferred_despawn_during_iteration
+  • ecs_churn_stable
+  • accumulator_single_step
+  • accumulator_multi_step_and_remainder
+  • accumulator_spiral_clamp
+  • accumulator_alpha_range
+  • accumulator_no_step_below_threshold
+  • input_press_edge
+  • input_release_edge
+  • input_multiple_buttons
+  • input_axis_normalization
+  • input_remap_swaps_buttons
+  • input_raw_edges_for_rebind_capture
+  • input_stick_synthesizes_dpad
+  • physics_gravity_lands_on_ground
+  • physics_wall_stops_horizontal
+  • physics_head_bonk_stops_upward
+  • physics_free_fall_without_collider
+  • physics_overlap_pass_emits_hit
+  • physics_flags_decorative_tile_not_solid
+  • physics_oneway_platform_lands_from_above
+  • physics_oneway_platform_passes_from_below
+  • physics_tile_flags_in_reports_hazard
+  • physics_overlap_query
+  • anim_advances_frames_over_time
+  • anim_loops_wrap
+  • anim_nonloop_clamps_and_finishes
+  • anim_source_rect_from_sheet_grid
+  • anim_static_clip_does_not_advance
+  • anim_state_machine_transitions
+  • anim_edges_any_clip_and_priority
+  • anim_done_trigger_fires_when_a_clip_ends
+  • scene_push_pop_lifecycle_order
+  • scene_update_routes_to_top_unless_transparent
+  • scene_render_back_to_front_overlay
+  • scene_replace_swaps_top
+  • scene_deferred_push_from_update
+  • scene_blackboard_persists_across_changes
+  • scene_arena_rolled_back_on_exit
+  • ui_focus_ring_wraps
+  • ui_text_width_fixed_and_proportional
+  • ui_focus_ring_edge_cases
+  • audio_silence_when_idle
+  • audio_unity_passthrough_stereo
+  • audio_volume_scales
+  • audio_pan_hard_right
+  • audio_voices_sum
+  • audio_nonloop_ends
+  • audio_loop_wraps
+  • audio_resample_half_rate
+  • audio_voice_ceiling
+  • audio_stop_and_generation_guard
+  • audio_music_volume
+  • ring_write_read_wraparound
+  • ring_rejects_overfill_and_underread
+  • stream_pump_fills_and_reproduces_source
+  • stream_loops_to_fill_ring
+  • stream_nonloop_ends_then_drains
+  • stream_half_rate_resamples_up
+  • stream_read_underrun_returns_partial
+  • mixer_streams_music_through_the_bus
+  • mixer_music_underrun_is_silent_not_garbage
+  • lz_roundtrip_runs
+  • lz_roundtrip_repeated_structure
+  • lz_roundtrip_incompressible
+  • lz_roundtrip_text
+  • lz_roundtrip_empty
+  • lz_roundtrip_single_byte
+  • lz_decode_rejects_input_underrun
+  • lz_decode_rejects_bad_backref
+  • lz_decode_respects_capacity
+  • lz_decode_rejects_overrunning_match
+  • inflate_zlib_dynamic_huffman
+  • inflate_raw_stored_block
+  • inflate_rejects_truncated
+  • png_decode_rgb_8bit
+  • png_decode_rejects_non_png
+  • json_parses_nested_structure
+  • json_string_escapes
+  • json_empty_containers
+  • json_rejects_malformed
+  • wav_16bit_mono_passthrough
+  • wav_16bit_stereo_downmix
+  • wav_8bit_mono_converts_to_signed16
+  • wav_rejects_non_riff
+  • cmdq_play_sfx_drains_into_mixer
+  • cmdq_music_and_volume_and_stop
+  • cmdq_stop_all
+  • cmdq_reports_full_without_overrun
+  • viz_validate_accepts_and_decodes
+  • viz_validate_rejects_bad
+  • viz_index_mapping_is_integer_and_clamped
+  • analyze_tracks_signal
+  • analyze_is_deterministic
+  • particle_pool_never_overflows
+  • particle_pool_ages_and_compacts
+  • particle_physics_is_integer
+  • particle_sim_is_deterministic
+  • ring_never_underruns_at_frame_cadence
+  • tinyllm_clz_matches_bit_width
+  • tinyllm_recip_is_within_two_ulp
+  • tinyllm_div_matches_exact_quotient
+  • tinyllm_isqrt_is_exact_floor
+  • tinyllm_rsqrt_tracks_libm
+  • tinyllm_scale_q30_saturates_instead_of_wrapping
+  • tinyllm_exp_lut_bound
+  • tinyllm_silu_lut_bound
+  • tinyllm_quantize_round_trips_within_int8_resolution
+  • tinyllm_quantize_handles_all_zero_input
+  • tinyllm_quantize_is_symmetric_about_zero
+  • tinyllm_format_struct_layout_is_pinned
+  • tinyllm_format_accepts_the_fixture
+  • tinyllm_format_find_locates_layered_and_global_tensors
+  • tinyllm_format_rejects_malformed_blobs
+  • tinyllm_format_arena_sizing_is_derived_not_hardcoded
+  • tinyllm_format_init_refuses_an_undersized_arena
+  • tinyllm_format_init_refuses_a_useless_context_window
+  • tinyllm_format_init_refuses_a_shape_mismatched_directory
+  • tinyllm_tokenizer_round_trips_ascii
+  • tinyllm_tokenizer_merges_fire
+  • tinyllm_tokenizer_falls_back_to_byte_tokens
+  • tinyllm_tokenizer_piece_table_is_consistent
+  • tinyllm_tokenizer_encode_reports_overflow
+  • tinyllm_tokenizer_decode_respects_the_output_cap
+  • tinyllm_tokenizer_strips_the_dummy_space_only_after_bos
+  • tinyllm_font_cell_matches_the_baked_atlas
+  • tinyllm_font_banks_are_distinct_and_in_range
+  • tinyllm_font_char_round_trips
+  • version_components_sane
+  • version_string_matches_components
+  • version_number_ordering
+------------------------------------------------
+PASS  197322 checks across 158 cases
+
+[phx.null] init 'smoke' 480x272 (headless, software framebuffer)
+[phx.null][INFO ] Phosphorus boot: 'smoke'  ram=8192KB  sim=60Hz  ents=65536
+[phx.null][INFO ] Phosphorus shutdown after 100 frames
+
+smoke results: rc=0 started=1 stopped=1 fixed=100 render=100 frames=100 alpha_ok=1 auto_flush_ok=1
+[phx.null] init 'smoke' 480x272 (headless, software framebuffer)
+[phx.null][INFO ] Phosphorus boot: 'smoke'  ram=8192KB  sim=60Hz  ents=65536
+[phx.null][INFO ] Phosphorus shutdown after 4000 frames
+soak results: rc=0 fixed=4000 frames=4000
+[phx.null][WARN ] gba renders 240x160; the game asked for 320x200
+[phx.null][WARN ] gba renders 240x160; the game asked for 320x200
+[phx.null] init 'configured' 320x200 (headless, software framebuffer)
+[phx.null][INFO ] Phosphorus boot: 'configured'  ram=4096KB  sim=60Hz  ents=1024
+[phx.null][INFO ] Phosphorus shutdown after 10 frames
+entry results: policy_ok=1 rc=0 fixed=10
+[phx.null] init 'smoke' 480x272 (headless, software framebuffer)
+[phx.null][INFO ] Phosphorus boot: 'smoke'  ram=8192KB  sim=60Hz  ents=65536
+[phx.null][INFO ] Phosphorus shutdown after 10 frames
+[phx.null] init 'smoke' 480x272 (headless, software framebuffer)
+[phx.null][INFO ] Phosphorus boot: 'smoke'  ram=8192KB  sim=60Hz  ents=65536
+[phx.null][INFO ] Phosphorus shutdown after 10 frames
+audio results: quiet plays=0 peak=0 | sound queued=1 plays=1 peak=8000 device=0 rate=44100
+[phx.null] init 'smoke' 240x64 (headless, software framebuffer)
+[phx.null][INFO ] Phosphorus boot: 'smoke'  ram=8192KB  sim=60Hz  ents=65536
+[phx.null][INFO ] Phosphorus shutdown after 10 frames
+devtools results: rc=0 fixed=2 renders=10 overlay_px=ff0b0707 clear_px=ff2e1e1e
+[phx.null] init 'smoke' 240x64 (headless, software framebuffer)
+[phx.null][INFO ] Phosphorus boot: 'smoke'  ram=8192KB  sim=60Hz  ents=65536
+[phx.null][WARN ] smoke: a warning the developer tools halt on
+[phx.null][INFO ] Phosphorus shutdown after 20 frames
+[phx.null] init 'smoke' 240x64 (headless, software framebuffer)
+[phx.null][INFO ] Phosphorus boot: 'smoke'  ram=8192KB  sim=60Hz  ents=65536
+[phx.null][INFO ] Phosphorus shutdown after 20 frames
+debugger results: rc=0 fixed=5 x=20.0 y=22.0 trace_lines=21 | slow rc=0 fixed=10
+schema results: ok=1 (238 bytes)
+budget results: ok=1 entities=1 arena=2310816/8388256
+SMOKE PASS
+
+[phx.null] init 'render_test' 64x48 (headless, software framebuffer)
+    wrote screenshot: build/render_out.ppm (64x48)
+
+render_test: 28 checks, 0 failures
+RENDER PASS
+
+[phx.null] init 'ppu_test' 240x160 (headless, software framebuffer)
+
+ppu_test: 65 checks, 0 failures
+PPU PASS
+
+[phx.null] init 'gu_test' 64x48 (headless, software framebuffer)
+
+gu_test: 25 checks, 0 failures
+GU PASS
+
+[phx.null] init 'playable' 64x48 (headless, software framebuffer)
+[phx.null][INFO ] Phosphorus boot: 'playable'  ram=32768KB  sim=60Hz  ents=1024
+    player moved x:10 -> 30 over 20 frames
+[phx.null][INFO ] Phosphorus shutdown after 20 frames
+
+playable_test: rc=0  5 checks, 0 failures
+PLAYABLE PASS
+
+[phx.null] init 'physics' 64x48 (headless, software framebuffer)
+[phx.null][INFO ] Phosphorus boot: 'physics'  ram=32768KB  sim=60Hz  ents=1024
+    body fell y:8 -> 36, on_ground=1
+[phx.null][INFO ] Phosphorus shutdown after 120 frames
+
+physics_test: rc=0  6 checks, 0 failures
+PHYSICS PASS
+
+[phx.null] init 'anim' 64x48 (headless, software framebuffer)
+[phx.null][INFO ] Phosphorus boot: 'anim'  ram=32768KB  sim=60Hz  ents=1024
+    animator reached frame 2; on-screen colour = FFC82828
+[phx.null][INFO ] Phosphorus shutdown after 16 frames
+
+anim_test: rc=0  4 checks, 0 failures
+ANIM PASS
+
+[phx.null] init 'scene' 64x48 (headless, software framebuffer)
+[phx.null][INFO ] Phosphorus boot: 'scene'  ram=32768KB  sim=60Hz  ents=1024
+    stack depth=2 (gameplay + menu overlay both on screen)
+[phx.null][INFO ] Phosphorus shutdown after 12 frames
+
+scene_test: rc=0  4 checks, 0 failures
+SCENE PASS
+
+[phx.null] init 'ui' 160x80 (headless, software framebuffer)
+[phx.null][INFO ] Phosphorus boot: 'ui'  ram=32768KB  sim=60Hz  ents=1024
+    text+bar drawn; focus moved to 1; activated button 1
+[phx.null][INFO ] Phosphorus shutdown after 5 frames
+
+ui_test: rc=0  22 checks, 0 failures
+UI PASS
+
+[phx.null] init 'platformer' 128x96 (headless, software framebuffer)
+[phx.null][INFO ] Phosphorus boot: 'platformer'  ram=32768KB  sim=60Hz  ents=1024
+[phx.null][INFO ] LevelScene ready: 6 entities
+    score=4  player_x=124  on_ground=1  depth=1  sfx=3  peak=9000  health=2  killed=1  deaths=0
+[phx.null][INFO ] Phosphorus shutdown after 130 frames
+
+platformer_test run1: rc=0  10 checks, 0 failures
+[phx.null] init 'platformer' 128x96 (headless, software framebuffer)
+[phx.null][INFO ] Phosphorus boot: 'platformer'  ram=32768KB  sim=60Hz  ents=1024
+    loaded=1  score=4 (saved 4)  deaths=0 (saved 0)
+[phx.null][INFO ] Phosphorus shutdown after 8 frames
+platformer_test run2: rc=0  4 checks, 0 failures
+[phx.null] init 'platformer' 128x96 (headless, software framebuffer)
+[phx.null][INFO ] Phosphorus boot: 'platformer'  ram=32768KB  sim=60Hz  ents=1024
+[phx.null][INFO ] LevelScene ready: 6 entities
+    lava_hits=2  health=1  player_x=4
+[phx.null][INFO ] Phosphorus shutdown after 100 frames
+platformer_test run3: rc=0  4 checks, 0 failures
+[phx.null] init 'platformer' 128x96 (headless, software framebuffer)
+[phx.null][INFO ] Phosphorus boot: 'platformer'  ram=32768KB  sim=60Hz  ents=1024
+[phx.null][INFO ] LevelScene ready: 6 entities
+    map[A]=9  on_ground=0  depth=2
+[phx.null][INFO ] Phosphorus shutdown after 40 frames
+platformer_test run4: rc=0  3 checks, 0 failures
+[phx.null] init 'platformer' 128x96 (headless, software framebuffer)
+[phx.null][INFO ] Phosphorus boot: 'platformer'  ram=32768KB  sim=60Hz  ents=1024
+    loaded=1  map[A]=9
+[phx.null][INFO ] Phosphorus shutdown after 8 frames
+platformer_test run5: rc=0  2 checks, 0 failures
+PLATFORMER PASS
+
+[phx.null] init 'emberwing' 240x160 (headless, software framebuffer)
+[phx.null][INFO ] Phosphorus boot: 'emberwing'  ram=32768KB  sim=60Hz  ents=1024
+[phx.null][INFO ] LevelScene ready: 96 entities
+    x=449 y=121 hp=3 score=24 embers=9 stomps=3 deaths=1 cp=0 sfx=30 peak=32768 depth=1
+[phx.null][INFO ] Phosphorus shutdown after 900 frames
+emberwing run1 done
+[phx.null] init 'emberwing' 240x160 (headless, software framebuffer)
+[phx.null][INFO ] Phosphorus boot: 'emberwing'  ram=32768KB  sim=60Hz  ents=1024
+[phx.null][INFO ] LevelScene ready: 96 entities
+    x=2403 cleared=1 depth=2 score=60
+[phx.null][INFO ] Phosphorus shutdown after 300 frames
+emberwing run2 done
+[phx.null] init 'emberwing' 240x160 (headless, software framebuffer)
+[phx.null][INFO ] Phosphorus boot: 'emberwing'  ram=32768KB  sim=60Hz  ents=1024
+    loaded=1 best=60 clears=1
+[phx.null][INFO ] Phosphorus shutdown after 8 frames
+emberwing run3 done
+EMBERWING PASS
+
+[phx.null] init 'emberwing' 240x160 (headless, software framebuffer)
+[phx.null][INFO ] Phosphorus boot: 'emberwing'  ram=32768KB  sim=60Hz  ents=1024
+[phx.null][INFO ] LevelScene ready: 96 entities
+    x=449 y=121 hp=3 score=24 embers=9 stomps=3 deaths=1 cp=0 sfx=30 peak=32768 depth=1
+[phx.null][INFO ] Phosphorus shutdown after 900 frames
+emberwing run1 done
+[phx.null] init 'emberwing' 240x160 (headless, software framebuffer)
+[phx.null][INFO ] Phosphorus boot: 'emberwing'  ram=32768KB  sim=60Hz  ents=1024
+[phx.null][INFO ] LevelScene ready: 96 entities
+    x=2403 cleared=1 depth=2 score=60
+[phx.null][INFO ] Phosphorus shutdown after 300 frames
+emberwing run2 done
+[phx.null] init 'emberwing' 240x160 (headless, software framebuffer)
+[phx.null][INFO ] Phosphorus boot: 'emberwing'  ram=32768KB  sim=60Hz  ents=1024
+    loaded=1 best=60 clears=1
+[phx.null][INFO ] Phosphorus shutdown after 8 frames
+emberwing run3 done
+EMBERWING PASS
+
+[phx.null] init 'miracle' 240x160 (headless, software framebuffer)
+[phx.null][INFO ] Phosphorus boot: 'miracle'  ram=32768KB  sim=60Hz  ents=64
+    run1 phase=3 play_frames=181 samples=66427 total=66150 peak=15659 viz_active=181 idx=179
+[phx.null][INFO ] Phosphorus shutdown after 260 frames
+[phx.null] init 'miracle' 240x160 (headless, software framebuffer)
+[phx.null][INFO ] Phosphorus boot: 'miracle'  ram=32768KB  sim=60Hz  ents=64
+    run2 phase=3 play_frames=30 samples=66516 idx=179
+[phx.null][INFO ] Phosphorus shutdown after 200 frames
+[phx.null] init 'miracle' 240x160 (headless, software framebuffer)
+[phx.null][INFO ] Phosphorus boot: 'miracle'  ram=32768KB  sim=60Hz  ents=64
+    run3 phase=1 play_frames=399 samples=13579 peak=15659
+[phx.null][INFO ] Phosphorus shutdown after 400 frames
+MIRACLE PASS
+    fixture 24648 bytes crc 950661267 (golden: 24648 bytes crc 950661267)
+[phx.null] init 'tinyllm' 240x160 (headless, software framebuffer)
+[phx.null][INFO ] Phosphorus boot: 'tinyllm'  ram=8192KB  sim=60Hz  ents=16
+[phx.null][INFO ] tinyllm: model 16x2 vocab 384, ctx 32, arena 5664 bytes
+[phx.null][INFO ] Phosphorus shutdown after 55 frames
+    app tokens=16 ctx=30/32 painted=92 len=32
+TINYLLM PASS
+[phx][DEBUG] resource: asset 0xb18fb141 (type 5) not found in 1 mounted bundle(s)
+[phx.null] init 'audio_test' 16x16 (headless, software framebuffer)
+
+audio_test: 13 checks, 0 failures
+AUDIO PASS
+
+[phx.null] init 'texcache_test' 64x64 (headless, software framebuffer)
+
+texcache_test: 25 checks, 0 failures
+TEXCACHE PASS
+
+[phx.null] init 'png_test' 8x8 (headless, software framebuffer)
+
+png_test: 10 checks, 0 failures
+PNG PASS
+
+[phx.null] init 'sprite_test' 8x8 (headless, software framebuffer)
+
+sprite_test: 13 checks, 0 failures
+SPRITE PASS
+
+[phx.null] init 'tiled_test' 48x32 (headless, software framebuffer)
+
+tiled_test: 42 checks, 0 failures
+TILED PASS
+
+[phx][DEBUG] resource: asset 0xb18fb141 (type 1) not found in 1 mounted bundle(s)
+[phx][ERROR] resource: mount 'build/test_assets_corrupt.phxp': CRC mismatch (corrupt/hand-edited bundle)
+[phx][ERROR] resource: mount 'build/test_assets_truncated.phxp': truncated (header says 664 bytes, file has 332)
+[phx][ERROR] resource: mount 'build/test_assets_badmagic.phxp': bad magic (not a .phxp bundle)
+[phx][ERROR] resource: mount 'build/test_assets_badversion.phxp': bundle version 65535, this runtime reads <= 2 (re-bake)
+[phx][ERROR] resource: mount 'build/test_assets_badtoc.phxp': asset 0 points outside the bundle
+[phx][DEBUG] resource: asset 0xf91258ce (type 1) not found in 0 mounted bundle(s)
+[phx.null] init 'resource_test' 48x32 (headless, software framebuffer)
+
+resource_test: 45 checks, 0 failures
+RESOURCE PASS
+
+phxpack: build/audit-production/cli.phxp up to date (2 inputs unchanged)
+PHXPACK PASS (valid PHXP bundle)
+phxpack: build/audit-production/cli_z.phxp up to date (2 inputs unchanged)
+PHXPACK PASS (valid compressed bundle)
+PHXPACK PASS (lock + manifest sidecars written)
+PHXPACK PASS (unchanged inputs skip the bake)
+PHXPACK PASS (incremental: unchanged input reused)
+PHXPACK PASS (incremental rebake byte-identical to full)
+PHXPACK PASS (--upgrade re-bakes reproducibly from the lock)
+  + texture png_in       3x2  (build/png_in.png, PNG)
+phxpack: wrote build/audit-production/cli_png.phxp  (1 assets, target tier 2)
+PHXPACK PASS (baked a real PNG)
+  + sprite  hero         sheet 'hero_sheet' 2x2, 2 clips  (build/hero.sprdef)
+phxpack: wrote build/audit-production/cli_spr.phxp  (2 assets, target tier 2)
+PHXPACK PASS (baked a sprite sheet + clips)
+  + tilemap level        3x2 tiles x1 layers, tileset 'tiles'  (build/level.tmj, Tiled)
+  + spawns  level        2 objects  (build/level.tmj)
+phxpack: wrote build/audit-production/cli_tmj.phxp  (2 assets, target tier 2)
+PHXPACK PASS (baked a Tiled map + spawns)
+  + sound   tone         16 frames @ 22050 Hz  (build/tone.wav, WAV)
+phxpack: wrote build/audit-production/cli_wav.phxp  (1 assets, target tier 2)
+PHXPACK PASS (baked a WAV sound)
+g++ -std=c++17 -O2 -g -Wall -Wextra -Wpedantic     build/audit-production/obj-pc-r0/engine/core/src/assert.o build/audit-production/obj-pc-r0/engine/core/src/fixed.o build/audit-production/obj-pc-r0/engine/core/src/log.o build/audit-production/obj-pc-r0/engine/memory/src/memory_root.o build/audit-production/obj-pc-r0/engine/platform/src/null/null_platform.o build/audit-production/obj-pc-r0/engine/resource/src/cache.o build/audit-production/obj-pc-r0/tests/suites/pipeline_test.o -o build/audit-production/phx_pipeline
+g++ -std=c++17 -O2 -g -Wall -Wextra -Wpedantic     build/audit-production/obj-pc-r0/tools/phxstudio/new_main.o -o build/audit-production/phxnew
+phx: cannot read 'build/nope.sfx'
+phx: font 'build/p_oob.fnt': a glyph lies outside the 128x48 sheet
+  + sprite  hero         sheet 'p_sheet' 2x2, 2 clips, 2 transitions  (build/p_hero.sprdef)
+  + tilemap level        3x2 tiles x1 layers, tileset 'tiles'  (build/p_level.tmj, Tiled)
+  + spawns  level        2 objects  (build/p_level.tmj)
+  + sound   tone         8 frames @ 22050 Hz  (build/p_tone.wav, WAV)
+  + table   items        2 x ItemRecord (12-byte stride)  (build/p_items.json)
+  + header  build/p_items.gen.h
+  + sprite  hero         sheet 'p_sheet' 2x2, 2 clips, 2 transitions  (build/p_hero.sprdef)
+[phx.null] init 'pipeline_test' 16x16 (headless, software framebuffer)
+  ~ sound   tone         tier-0 encode: 22050 Hz -> 18157 Hz (8 -> 6 frames)
+  + sound   tone         8 frames @ 22050 Hz  (build/p_tone.wav, WAV)
+  ~ texture art          tier-0 encode: RGBA8 -> 4bpp tiles (256 -> 72 bytes)
+  ~ texture odd          kept RGBA8 (source not tier-0 encodable)
+  ~ texture art          tier-1 encode: RGBA8 swizzled (GU block order)
+  + tilemap props        4x2 tiles x1 layers, tileset 'tiles'  (build/p_props.tmj, Tiled)
+  + spawns  props        3 objects, 4 properties  (build/p_props.tmj)
+  + tilemap plain        2x2 tiles x1 layers, tileset 'tiles'  (build/p_plain.tmj, Tiled)
+  + spawns  plain        1 objects  (build/p_plain.tmj)
+  + table   items2       2 x ItemRecord (12-byte stride)  (build/p_items_edited.json)
+  + header  build/p_items_edited.gen.h
+  + table   enemies      2 x Enemy (4-byte stride)  (build/p_new_table.json)
+  + table   prefabs      3 x Prefab (20-byte stride)  (build/p_prefabs.json)
+  + header  build/p_prefabs.gen.h
+  + sound   p_coin       5788 frames @ 22050 Hz  (build/p_coin.sfx, sfx square)
+  + sound   p_theme      88192 frames @ 22050 Hz  (build/p_theme.song, song: 32 rows, 4.0 s)
+  ~ sound   theme        tier-0 encode: 22050 Hz -> 18157 Hz (88192 -> 72621 frames)
+  + sound   theme        88192 frames @ 22050 Hz  (build/p_theme.song, song: 32 rows, 4.0 s)
+  + font    p_font       sheet 'p_font', 96 glyphs from ' ', proportional, line 9  (build/p_font.font)
+  + font    p_bm         sheet 'p_font', 3 glyphs from 'A', proportional, line 10  (build/p_bm.fnt)
+  ~ texture noisy        kept RGBA8 (source not tier-0 encodable)
+
+pipeline_test: 285 checks, 0 failures
+PIPELINE PASS
+
+.......................................
+----------------------------------------------------------------------
+Ran 39 tests in 4.899s
+
+OK
+g++ -std=c++17 -O2 -g -Wall -Wextra -Wpedantic     build/audit-production/obj-pc-r0/engine/core/src/assert.o build/audit-production/obj-pc-r0/engine/core/src/fixed.o build/audit-production/obj-pc-r0/engine/core/src/log.o build/audit-production/obj-pc-r0/engine/memory/src/memory_root.o build/audit-production/obj-pc-r0/engine/ecs/src/world.o build/audit-production/obj-pc-r0/engine/render/src/renderer.o build/audit-production/obj-pc-r0/engine/render/src/soft/soft_renderer.o build/audit-production/obj-pc-r0/engine/physics/src/physics.o build/audit-production/obj-pc-r0/engine/anim/src/anim.o build/audit-production/obj-pc-r0/engine/scene/src/scene.o build/audit-production/obj-pc-r0/engine/ui/src/ui.o build/audit-production/obj-pc-r0/engine/platform/src/null/null_platform.o build/audit-production/obj-pc-r0/engine/runtime/src/app.o build/audit-production/obj-pc-r0/engine/runtime/src/game_main.o build/audit-production/obj-pc-r0/tools/common/ttf_text.o build/audit-production/obj-pc-r0/tests/suites/editors_test.o -o build/audit-production/phx_editors
+
+Phosphorus Engine — editors suite (44 cases)
+  . desktop_queue_order_and_overflow
+  . desktop_clipboard_mouse_and_available
+  . twk_collect_desktop_translates_events
+  . twk_geometry_and_cut
+  . twk_button_and_modal_blocking
+  . twk_text_field_edit_commit_and_escape
+  . twk_line_edit_ops
+  . twk_int_field_type_wheel_and_clamp
+  . twk_dropdown_and_menu
+  . twk_key_matching_folds_cmd_into_ctrl
+  . ttf_text_rasterizes_on_the_canvas_grid
+  . twk_native_text_draws_at_window_resolution_and_respects_covers
+[phx.null] init 'editors_test' 128x64 (headless, software framebuffer)
+  . textdoc_load_save_round_trip
+  . textdoc_typing_undo_groups_and_dirty
+  . textdoc_newline_indent_and_braces
+  . textdoc_tab_comment_duplicate_move
+  . textdoc_find_replace
+  . textdoc_utf8_and_tabs
+  . syntax_cpp_tokens_and_block_state
+  . syntax_other_languages
+  . syntax_bracket_matching
+  . png_write_round_trips_indexed_and_rgba
+  . pixeldoc_tools
+  . pixeldoc_regions_transforms_undo
+  . pixeldoc_gba_checks_and_colour_math
+  . pixeldoc_png_file_round_trip
+  . studio_settings_round_trip_and_environment
+  . sprdoc_round_trips_through_the_bake
+  . sprdoc_transitions_round_trip_and_follow_clip_edits
+  + sprite  e_trans      sheet 'e_sheet' 8x8, 3 clips, 3 transitions  (build/e_trans.sprdef)
+  + sprite  e_trans      sheet 'e_sheet' 8x8, 3 clips, 3 transitions  (build/e_trans.json)
+  . tmapdoc_tileset_image_layers_resize
+  . tmapdoc_stamps_spawns_usage
+  . bindoc_typed_cells_and_schema_edits
+  . bindoc_f32_round_trip_and_bake
+  + table   e_tune       2 x Tune (24-byte stride)  (build/e_tune.json)
+  + header  build/e_tune.gen.h
+  . project_kinds_fuzzy_and_diagnostics
+  . project_file_tree
+  . asset_source_matches_stem_and_editor_kind
+  . canvas_zoom_math
+  . projectdoc_parse_save_round_trip
+  . access_policy_is_the_project_boundary
+  . project_launch_command_and_discovery
+  . map_editor_draws_spawns_as_their_prefab_sprites
+  . prefab_inspector_applies_reflected_components
+  . project_identity_and_build_configuration
+  . new_project_template_is_complete_and_bakeable
+  + sound   jump         3969 frames @ 22050 Hz  (build/e_newproj/assets/jump.sfx, sfx square)
+  + sound   coin         3969 frames @ 22050 Hz  (build/e_newproj/assets/coin.sfx, sfx square)
+  + sound   theme        88192 frames @ 22050 Hz  (build/e_newproj/assets/theme.song, song: 32 rows, 4.0 s)
+  + font    font         sheet 'font', 96 glyphs from ' ', proportional, line 9  (build/e_newproj/assets/font.font)
+  + dialog  dialogue     1 conversations, 4 lines, 3 choices  (build/e_newproj/assets/dialogue.dlg)
+  + sprite  hero         sheet 'hero' 16x16, 4 clips, 6 transitions  (build/e_newproj/assets/hero.sprdef)
+  + tilemap level        30x20 tiles x2 layers (parallax) (tile collision flags), tileset 'tiles'  (build/e_newproj/assets/level.tmj, Tiled)
+  + spawns  level        7 objects, 1 properties  (build/e_newproj/assets/level.tmj)
+  + texture tiles        64x8  (build/e_newproj/assets/tiles.png, PNG)
+editors_test: 495 checks, 0 failures
+EDITORS PASS
+g++ -std=c++17 -O2 -g -Wall -Wextra -Wpedantic     build/audit-production/obj-pc-r0/engine/core/src/assert.o build/audit-production/obj-pc-r0/engine/core/src/fixed.o build/audit-production/obj-pc-r0/engine/core/src/log.o build/audit-production/obj-pc-r0/engine/memory/src/memory_root.o build/audit-production/obj-pc-r0/engine/ecs/src/world.o build/audit-production/obj-pc-r0/engine/render/src/renderer.o build/audit-production/obj-pc-r0/engine/render/src/soft/soft_renderer.o build/audit-production/obj-pc-r0/engine/physics/src/physics.o build/audit-production/obj-pc-r0/engine/anim/src/anim.o build/audit-production/obj-pc-r0/engine/scene/src/scene.o build/audit-production/obj-pc-r0/engine/ui/src/ui.o build/audit-production/obj-pc-r0/engine/platform/src/null/null_platform.o build/audit-production/obj-pc-r0/engine/runtime/src/app.o build/audit-production/obj-pc-r0/engine/runtime/src/game_main.o build/audit-production/obj-pc-r0/engine/resource/src/cache.o build/audit-production/obj-pc-r0/engine/runtime/src/level.o build/audit-production/obj-pc-r0/tests/suites/level_test.o -o build/audit-production/phx_level
+  + tilemap visit0       8x6 tiles x2 layers (tile collision flags), tileset 'tiles'  (build/l_level.tmj, Tiled)
+  + spawns  visit0       3 objects, 5 properties  (build/l_level.tmj)
+  + tilemap visit1       8x6 tiles x2 layers (tile collision flags), tileset 'tiles'  (build/l_level.tmj, Tiled)
+  + spawns  visit1       3 objects, 5 properties  (build/l_level.tmj)
+  + tilemap visit2       8x6 tiles x2 layers (tile collision flags), tileset 'tiles'  (build/l_level.tmj, Tiled)
+  + spawns  visit2       3 objects, 5 properties  (build/l_level.tmj)
+  + tilemap visit3       8x6 tiles x2 layers (tile collision flags), tileset 'tiles'  (build/l_level.tmj, Tiled)
+  + spawns  visit3       3 objects, 5 properties  (build/l_level.tmj)
+  + tilemap visit4       8x6 tiles x2 layers (tile collision flags), tileset 'tiles'  (build/l_level.tmj, Tiled)
+  + spawns  visit4       3 objects, 5 properties  (build/l_level.tmj)
+  + tilemap visit5       8x6 tiles x2 layers (tile collision flags), tileset 'tiles'  (build/l_level.tmj, Tiled)
+  + spawns  visit5       3 objects, 5 properties  (build/l_level.tmj)
+  + tilemap visit6       8x6 tiles x2 layers (tile collision flags), tileset 'tiles'  (build/l_level.tmj, Tiled)
+  + spawns  visit6       3 objects, 5 properties  (build/l_level.tmj)
+  + tilemap visit7       8x6 tiles x2 layers (tile collision flags), tileset 'tiles'  (build/l_level.tmj, Tiled)
+  + spawns  visit7       3 objects, 5 properties  (build/l_level.tmj)
+  + sprite  hero         sheet 'l_sheet' 2x2, 2 clips  (build/l_hero.sprdef)
+  + texture tiles        8x2  (build/l_tiles.png, PNG)
+  + tilemap level        8x6 tiles x2 layers (tile collision flags), tileset 'tiles'  (build/l_level.tmj, Tiled)
+  + spawns  level        3 objects, 5 properties  (build/l_level.tmj)
+  + table   prefabs      2 x Prefab (96-byte stride)  (build/l_prefabs.json)
+[phx.null] init 'level_test' 64x48 (headless, software framebuffer)
+[phx.null][INFO ] Phosphorus boot: 'level_test'  ram=8192KB  sim=60Hz  ents=64
+[phx.null][WARN ] level: no component named 'Nope' (declare it with PHX_COMPONENT)
+[phx.null][INFO ] level: 8x6 tiles, 2 layer(s), 3 entities (2 prefab types)
+[phx.null][WARN ] level: no component named 'Nope' (declare it with PHX_COMPONENT)
+[phx.null][INFO ] level: 8x6 tiles, 2 layer(s), 3 entities (2 prefab types)
+[phx.null][WARN ] level: no component named 'Nope' (declare it with PHX_COMPONENT)
+[phx.null][INFO ] level: 8x6 tiles, 2 layer(s), 3 entities (2 prefab types)
+[phx.null][INFO ] level: 8x6 tiles, 2 layer(s), 3 entities (0 prefab types)
+[phx.null][INFO ] level: 8x6 tiles, 2 layer(s), 3 entities (0 prefab types)
+[phx.null][INFO ] level: 8x6 tiles, 2 layer(s), 3 entities (0 prefab types)
+[phx.null][INFO ] level: 8x6 tiles, 2 layer(s), 3 entities (0 prefab types)
+[phx.null][INFO ] level: 8x6 tiles, 2 layer(s), 3 entities (0 prefab types)
+[phx.null][INFO ] level: 8x6 tiles, 2 layer(s), 3 entities (0 prefab types)
+[phx.null][INFO ] level: 8x6 tiles, 2 layer(s), 3 entities (0 prefab types)
+[phx.null][INFO ] level: 8x6 tiles, 2 layer(s), 3 entities (0 prefab types)
+[phx.null][INFO ] Phosphorus shutdown after 120 frames
+level_test: 34 checks, 0 failures
+LEVEL PASS
+
+g++ -std=c++17 -O2 -g -Wall -Wextra -Wpedantic     build/audit-production/obj-pc-r0/engine/core/src/assert.o build/audit-production/obj-pc-r0/engine/core/src/fixed.o build/audit-production/obj-pc-r0/engine/core/src/log.o build/audit-production/obj-pc-r0/engine/memory/src/memory_root.o build/audit-production/obj-pc-r0/engine/ecs/src/world.o build/audit-production/obj-pc-r0/engine/render/src/renderer.o build/audit-production/obj-pc-r0/engine/render/src/soft/soft_renderer.o build/audit-production/obj-pc-r0/engine/physics/src/physics.o build/audit-production/obj-pc-r0/engine/anim/src/anim.o build/audit-production/obj-pc-r0/engine/scene/src/scene.o build/audit-production/obj-pc-r0/engine/ui/src/ui.o build/audit-production/obj-pc-r0/engine/platform/src/null/null_platform.o build/audit-production/obj-pc-r0/engine/runtime/src/app.o build/audit-production/obj-pc-r0/engine/runtime/src/game_main.o build/audit-production/obj-pc-r0/engine/resource/src/cache.o build/audit-production/obj-pc-r0/engine/runtime/src/level.o build/audit-production/obj-pc-r0/engine/runtime/src/behaviours.o build/audit-production/obj-pc-r0/engine/audio/src/mixer.o build/audit-production/obj-pc-r0/tests/suites/behaviours_test.o -o build/audit-production/phx_behaviours
+  + sprite  hero         sheet 'b_sheet' 2x2, 4 clips, 6 transitions  (build/b_hero.sprdef)
+  + texture tiles        8x2  (build/b_tiles.png, PNG)
+  + tilemap level        40x6 tiles x1 layers (tile collision flags), tileset 'tiles'  (build/b_level.tmj, Tiled)
+  + spawns  level        5 objects  (build/b_level.tmj)
+  + table   prefabs      5 x Prefab (140-byte stride)  (build/b_prefabs.json)
+  + sound   jump         400 frames @ 22050 Hz  (build/b_jump.wav, WAV)
+  + sound   blip         300 frames @ 22050 Hz  (build/b_blip.wav, WAV)
+[phx.null] init 'behaviours_test' 160x48 (headless, software framebuffer)
+[phx.null][INFO ] Phosphorus boot: 'behaviours_test'  ram=8192KB  sim=60Hz  ents=64
+[phx.null][INFO ] level: 40x6 tiles, 1 layer(s), 5 entities (5 prefab types)
+[phx.null][INFO ] Phosphorus shutdown after 190 frames
+behaviours_test: 19 checks, 0 failures
+BEHAVIOURS PASS
+
+g++ -std=c++17 -O2 -g -Wall -Wextra -Wpedantic     build/audit-production/obj-pc-r0/engine/core/src/assert.o build/audit-production/obj-pc-r0/engine/core/src/fixed.o build/audit-production/obj-pc-r0/engine/core/src/log.o build/audit-production/obj-pc-r0/engine/memory/src/memory_root.o build/audit-production/obj-pc-r0/engine/ecs/src/world.o build/audit-production/obj-pc-r0/engine/render/src/renderer.o build/audit-production/obj-pc-r0/engine/render/src/soft/soft_renderer.o build/audit-production/obj-pc-r0/engine/physics/src/physics.o build/audit-production/obj-pc-r0/engine/anim/src/anim.o build/audit-production/obj-pc-r0/engine/scene/src/scene.o build/audit-production/obj-pc-r0/engine/ui/src/ui.o build/audit-production/obj-pc-r0/engine/platform/src/null/null_platform.o build/audit-production/obj-pc-r0/engine/runtime/src/app.o build/audit-production/obj-pc-r0/engine/runtime/src/game_main.o build/audit-production/obj-pc-r0/engine/resource/src/cache.o build/audit-production/obj-pc-r0/engine/runtime/src/level.o build/audit-production/obj-pc-r0/engine/runtime/src/behaviours.o build/audit-production/obj-pc-r0/engine/runtime/src/flow.o build/audit-production/obj-pc-r0/engine/runtime/src/dialogue.o build/audit-production/obj-pc-r0/engine/audio/src/mixer.o build/audit-production/obj-pc-r0/tests/suites/flow_test.o -o build/audit-production/phx_flow
+  + texture font         128x48  (build/f_font.png, PNG)
+  + tilemap l1           16x6 tiles x1 layers (tile collision flags), tileset 'font'  (build/f_l1.tmj, Tiled)
+  + spawns  l1           3 objects  (build/f_l1.tmj)
+  + tilemap l2           16x6 tiles x1 layers (tile collision flags), tileset 'font'  (build/f_l2.tmj, Tiled)
+  + spawns  l2           2 objects  (build/f_l2.tmj)
+  + table   flow         5 x Screen (129-byte stride)  (build/f_flow.json)
+  + table   prefabs      4 x Prefab (90-byte stride)  (build/f_prefabs.json)
+  + table   hudflow      18 x Screen (116-byte stride)  (build/f_hud.json)
+[phx.null] init 'flow_test' 128x48 (headless, software framebuffer)
+[phx.null][INFO ] Phosphorus boot: 'flow_test'  ram=8192KB  sim=60Hz  ents=64
+[phx.null][INFO ] level: 16x6 tiles, 1 layer(s), 3 entities (4 prefab types)
+[phx.null][INFO ] level: 16x6 tiles, 1 layer(s), 2 entities (4 prefab types)
+[phx.null][INFO ] level: 16x6 tiles, 1 layer(s), 2 entities (4 prefab types)
+[phx.null][INFO ] Phosphorus shutdown after 240 frames
+[phx.null] init 'flow_test' 512x48 (headless, software framebuffer)
+[phx.null][INFO ] Phosphorus boot: 'flow_test'  ram=8192KB  sim=60Hz  ents=64
+[phx.null][INFO ] level: 16x6 tiles, 1 layer(s), 2 entities (4 prefab types)
+[phx.null][INFO ] level: 16x6 tiles, 1 layer(s), 2 entities (4 prefab types)
+[phx.null][INFO ] level: 16x6 tiles, 1 layer(s), 2 entities (4 prefab types)
+[phx.null][INFO ] level: 16x6 tiles, 1 layer(s), 2 entities (4 prefab types)
+[phx.null][INFO ] level: 16x6 tiles, 1 layer(s), 2 entities (4 prefab types)
+[phx.null][INFO ] level: 16x6 tiles, 1 layer(s), 2 entities (4 prefab types)
+[phx.null][INFO ] level: 16x6 tiles, 1 layer(s), 2 entities (4 prefab types)
+[phx.null][INFO ] level: 16x6 tiles, 1 layer(s), 2 entities (4 prefab types)
+[phx.null][INFO ] level: 16x6 tiles, 1 layer(s), 2 entities (4 prefab types)
+[phx.null][INFO ] level: 16x6 tiles, 1 layer(s), 2 entities (4 prefab types)
+[phx.null][INFO ] level: 16x6 tiles, 1 layer(s), 2 entities (4 prefab types)
+[phx.null][INFO ] level: 16x6 tiles, 1 layer(s), 2 entities (4 prefab types)
+[phx.null][INFO ] level: 16x6 tiles, 1 layer(s), 2 entities (4 prefab types)
+[phx.null][INFO ] level: 16x6 tiles, 1 layer(s), 2 entities (4 prefab types)
+[phx.null][INFO ] level: 16x6 tiles, 1 layer(s), 2 entities (4 prefab types)
+[phx.null][INFO ] level: 16x6 tiles, 1 layer(s), 2 entities (4 prefab types)
+[phx.null][INFO ] level: 16x6 tiles, 1 layer(s), 2 entities (4 prefab types)
+[phx.null][INFO ] level: 16x6 tiles, 1 layer(s), 2 entities (4 prefab types)
+[phx.null][INFO ] level: 16x6 tiles, 1 layer(s), 2 entities (4 prefab types)
+[phx.null][INFO ] Phosphorus shutdown after 1 frames
+flow_test: 51 checks, 0 failures
+FLOW PASS
+
+g++ -std=c++17 -O2 -g -Wall -Wextra -Wpedantic     build/audit-production/obj-pc-r0/engine/core/src/assert.o build/audit-production/obj-pc-r0/engine/core/src/fixed.o build/audit-production/obj-pc-r0/engine/core/src/log.o build/audit-production/obj-pc-r0/engine/memory/src/memory_root.o build/audit-production/obj-pc-r0/engine/ecs/src/world.o build/audit-production/obj-pc-r0/engine/render/src/renderer.o build/audit-production/obj-pc-r0/engine/render/src/soft/soft_renderer.o build/audit-production/obj-pc-r0/engine/physics/src/physics.o build/audit-production/obj-pc-r0/engine/anim/src/anim.o build/audit-production/obj-pc-r0/engine/scene/src/scene.o build/audit-production/obj-pc-r0/engine/ui/src/ui.o build/audit-production/obj-pc-r0/engine/platform/src/null/null_platform.o build/audit-production/obj-pc-r0/engine/runtime/src/app.o build/audit-production/obj-pc-r0/engine/runtime/src/game_main.o build/audit-production/obj-pc-r0/engine/resource/src/cache.o build/audit-production/obj-pc-r0/engine/runtime/src/level.o build/audit-production/obj-pc-r0/engine/runtime/src/behaviours.o build/audit-production/obj-pc-r0/engine/runtime/src/flow.o build/audit-production/obj-pc-r0/engine/runtime/src/dialogue.o build/audit-production/obj-pc-r0/engine/audio/src/mixer.o build/audit-production/obj-pc-r0/tests/suites/dialogue_test.o -o build/audit-production/phx_dialogue
+  + texture font         128x48  (build/d_font.png, PNG)
+  + tilemap d_l1         20x6 tiles x1 layers (tile collision flags), tileset 'font'  (build/d_l1.tmj, Tiled)
+  + spawns  d_l1         4 objects  (build/d_l1.tmj)
+  + table   flow         3 x Screen (128-byte stride)  (build/d_flow.json)
+  + table   prefabs      3 x Prefab (104-byte stride)  (build/d_prefabs.json)
+  + dialog  dialogue     2 conversations, 6 lines, 3 choices  (build/d_dialogue.dlg)
+[phx.null] init 'dialogue_test' 160x48 (headless, software framebuffer)
+[phx.null][INFO ] Phosphorus boot: 'dialogue_test'  ram=8192KB  sim=60Hz  ents=64
+[phx.null][INFO ] level: 20x6 tiles, 1 layer(s), 4 entities (3 prefab types)
+[phx.null][INFO ] Phosphorus shutdown after 130 frames
+dialogue_test: 30 checks, 0 failures
+DIALOGUE PASS
+
+  + sprite  hero         sheet 'p_sheet' 2x2, 2 clips, 2 transitions  (build/p_hero.sprdef)
+phxsprite: wrote build/audit-production/c_hero.phxspr
+  + tilemap level        3x2 tiles x1 layers, tileset 'tiles'  (build/p_level.tmj, Tiled)
+  + spawns  level        2 objects  (build/p_level.tmj)
+phxtile: wrote build/audit-production/c_level.phxtmap
+  + sound   tone         8 frames @ 22050 Hz  (build/p_tone.wav, WAV)
+phxsnd: wrote build/audit-production/c_tone.phxsnd
+  + viz     toneviz      1 frames @ 18157 Hz  (build/p_tone.wav)
+phxviz: wrote build/audit-production/c_tone.phxviz
+  + table   items        2 x ItemRecord (12-byte stride)  (build/p_items.json)
+  + header  build/audit-production/c_items.gen.h
+phxbin: wrote build/audit-production/c_items.phxbin
+  + merged  c_hero       2 asset(s)  (build/audit-production/c_hero.phxspr)
+  + merged  c_level      2 asset(s)  (build/audit-production/c_level.phxtmap)
+  + merged  c_tone       1 asset(s)  (build/audit-production/c_tone.phxsnd)
+  + merged  c_tone       1 asset(s)  (build/audit-production/c_tone.phxviz)
+  + merged  c_items      1 asset(s)  (build/audit-production/c_items.phxbin)
+phxpack: wrote build/audit-production/c_assets.phxp  (7 assets, target tier 2)
+TOOLS PASS (5 converters -> merged bundle)
+  ok   project_check: 180 frames on the desktop profile (pc, soft, .phxp)
+project configuration: rename, nested roots, exclusions, custom modes OK
+  ok   project_check: 180 frames on the desktop profile (pc, soft, .phxp)
+  ok   project_check: 180 frames on the gba profile (gba_sim, ppu, .t0.phxp)
+[project] reload stress: PASS, 1000 cycles, frame a1d03c7c, 7 live textures, 306872 arena bytes
+  ok   project_check: 1000 reload/revisit cycles on the gba profile (gba_sim, ppu, .t0.phxp)
+  ok   project_check: 180 frames on the psp profile (pc, soft, .t1.phxp)
+  ok   project_check: its component schema exports (build/components.json)
+PROJECT PASS
+depcheck: OK (33 edges, acyclic, layering respected)

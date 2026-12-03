@@ -1,0 +1,4 @@
+Exact-title test window: 'Lantern Relay', XID=0x800037
+captured runtime-title.png
+captured runtime-level.png
+standalone exit code 0

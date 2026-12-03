@@ -1,0 +1,36 @@
+{ "components": [
+  { "name": "RelayAgent", "size": 16, "fields": [
+    { "name": "speed", "type": "scalar", "default": 80 },
+    { "name": "jump", "type": "scalar", "default": 200 },
+    { "name": "required", "type": "i16", "default": 1 },
+    { "name": "enabled", "type": "bool", "default": 1 },
+    { "name": "goal", "type": "hash", "default": 0 } ] },
+  { "name": "RelayEnemy", "size": 16, "fields": [
+    { "name": "speed", "type": "scalar", "default": 24 },
+    { "name": "range", "type": "i16", "default": 28 } ] },
+  { "name": "PlatformerController", "size": 28, "fields": [
+    { "name": "speed", "type": "scalar", "default": 70 },
+    { "name": "jump", "type": "scalar", "default": 200 },
+    { "name": "jump_sound", "type": "hash", "default": 0 },
+    { "name": "idle_clip", "type": "hash", "default": 0 },
+    { "name": "walk_clip", "type": "hash", "default": 0 },
+    { "name": "jump_clip", "type": "hash", "default": 0 } ] },
+  { "name": "Patrol", "size": 16, "fields": [
+    { "name": "speed", "type": "scalar", "default": 30 },
+    { "name": "range", "type": "i16", "default": 32 } ] },
+  { "name": "Pickup", "size": 12, "fields": [
+    { "name": "value", "type": "i16", "default": 1 },
+    { "name": "counter", "type": "hash", "default": 0 },
+    { "name": "sound", "type": "hash", "default": 0 } ] },
+  { "name": "Hazard", "size": 4, "fields": [
+    { "name": "sound", "type": "hash", "default": 0 } ] },
+  { "name": "Checkpoint", "size": 4, "fields": [
+    { "name": "sound", "type": "hash", "default": 0 } ] },
+  { "name": "Exit", "size": 4, "fields": [
+    { "name": "target", "type": "hash", "default": 0 } ] },
+  { "name": "CameraFollow", "size": 2, "fields": [
+    { "name": "offset_y", "type": "i16", "default": 0 } ] },
+  { "name": "Talk", "size": 8, "fields": [
+    { "name": "conversation", "type": "hash", "default": 0 },
+    { "name": "auto_start", "type": "bool", "default": 0 } ] }
+] }

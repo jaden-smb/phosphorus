@@ -1,0 +1,15 @@
+Public API source include audit (final project source):
+gameplay.cpp:1: #include "gameplay.h"
+gameplay.h:3: #include "phx/runtime/app.h"
+gameplay.h:4: #include "phx/runtime/level.h"
+gameplay.h:5: #include "phx/runtime/behaviours.h"
+main.cpp:2: #include "gameplay.h"
+main.cpp:3: #include "phx/runtime/main.h"
+main.cpp:4: #include "phx/runtime/font.h"
+main.cpp:5: #include "phx/runtime/dialogue.h"
+main.cpp:6: #include "phx/core/log.h"
+main.cpp:7: #include <cstdio>
+main.cpp:8: #include <cstdlib>
+Engine/tools/tests/examples/build configuration source diff:
+exit=0 diff_bytes=0
+Revision: 3245ab0c4e1aa51147a1a1b5d0a0537a0a3d8dba

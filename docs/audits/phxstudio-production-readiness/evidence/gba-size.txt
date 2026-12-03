@@ -1,0 +1,6 @@
+size-gate: /tmp/phx-production-audit/phosphorus_adventure/build/phosphorus_adventure.gba
+  [OK ] ROM (cartridge)              301.9 KB / 32768.0 KB (309176 / 33554432 B)
+  [OK ] IWRAM static (.data/.bss)     20.7 KB / 28.0 KB   (21200 / 28672 B)
+  [OK ] EWRAM static                   0.0 KB / 64.0 KB   (8 / 65536 B)
+  note: the ~160 KB engine arena + framebuffer are runtime EWRAM (cfg.total_ram), not counted above
+size-gate: OK

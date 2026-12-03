@@ -1,0 +1,682 @@
+[
+  {
+    "path": "01-startup.png",
+    "bytes": 72772,
+    "sha256": "360ded780f859e39ffcf5381e7838cebb10bcc11f5765ba1312ff23fec553dae"
+  },
+  {
+    "path": "02-new-project-dialog-actual.png",
+    "bytes": 76561,
+    "sha256": "83a93733ebf4e614f1ed35b82ded9ad937e9eab5eb34c8b1319890f9767789cc"
+  },
+  {
+    "path": "02-new-project-dialog.png",
+    "bytes": 72772,
+    "sha256": "360ded780f859e39ffcf5381e7838cebb10bcc11f5765ba1312ff23fec553dae"
+  },
+  {
+    "path": "03-created.png",
+    "bytes": 52715,
+    "sha256": "abc0c5ff4a8b99af258470acb161c158f3b9c85d292ef8bf74d05077fb4039e0"
+  },
+  {
+    "path": "04-run-panel.png",
+    "bytes": 34617,
+    "sha256": "07f75f2353c3326a166ca8369ff2d4f70b7e086102fc7e04d4cd6449ebd7fab2"
+  },
+  {
+    "path": "05-build-result.png",
+    "bytes": 70149,
+    "sha256": "a365df305a6adbf2026fec9445b9e579792f55d93ac9475e4b6c7037b5cb9f4a"
+  },
+  {
+    "path": "06-bake-result.png",
+    "bytes": 191143,
+    "sha256": "bb27c3d06a3b276ae3a2c7b253bfe20b463a54236d14c086c13daaee3fb7d931"
+  },
+  {
+    "path": "07-map.png",
+    "bytes": 40095,
+    "sha256": "a4b035dbdd6249ba741d503065ecca0cb6c20695d1858907163b41ed3415c8f1"
+  },
+  {
+    "path": "08-prefabs.png",
+    "bytes": 71572,
+    "sha256": "431a0829073d6a3a8a66971ab69cc08a7805653dc102b39e88d2bbbe2404652c"
+  },
+  {
+    "path": "09-new-map-form.png",
+    "bytes": 65414,
+    "sha256": "aa4a455b84d8fb22342a0f52571585726937bea0849ff022979188785fbc0939"
+  },
+  {
+    "path": "10-cavern-blank.png",
+    "bytes": 46610,
+    "sha256": "eea22a40def2f6aa8837cc1f05d57d26ce6a4f259bcc9f765d87c00377b76011"
+  },
+  {
+    "path": "11-cavern-authored.png",
+    "bytes": 46961,
+    "sha256": "938d73841bb0384781d57062ae29f6be37b730ef3e7a788f26a6b97e65fd861c"
+  },
+  {
+    "path": "12-prefab-dropdown.png",
+    "bytes": 41603,
+    "sha256": "1c305c239d90b198f446da83a5500b8003a41d9c90d1b9f6ddb6e15368c7df46"
+  },
+  {
+    "path": "13-flow.png",
+    "bytes": 59746,
+    "sha256": "ec150ce0d3c40a0764681b7b5418a1192429d6b02ed87a1146acad9e204a9b84"
+  },
+  {
+    "path": "14-flow-two-levels.png",
+    "bytes": 63321,
+    "sha256": "ba37556a9a6ff9e9f0bb809acd6a1ae2ca15c7322fcb035dd49e3308cda3561b"
+  },
+  {
+    "path": "15-sprite.png",
+    "bytes": 39267,
+    "sha256": "0a297b1748c4041229200bd0fd928cb46141c2f20ec291ec8da5ac6a58eb41b2"
+  },
+  {
+    "path": "16-dialogue.png",
+    "bytes": 64465,
+    "sha256": "0525e1067d1b84faf2268bb64c439143240a08c74240dc6af490707ef6e44672"
+  },
+  {
+    "path": "17-sprite-custom.png",
+    "bytes": 53555,
+    "sha256": "a92b7b76fdb4ad12b71f7a1d3ee2a1b5678f051abc59f19777801f572e61f08c"
+  },
+  {
+    "path": "18-dialogue-custom.png",
+    "bytes": 69801,
+    "sha256": "6a40b68b11edfd213d4211e9889208bcea37255f0e125e5f510539fbdc7dfaf0"
+  },
+  {
+    "path": "19-sfx.png",
+    "bytes": 57811,
+    "sha256": "33ecc7290d84427160da65cc21f138b2c484c3148235c67198c24ed4c0e9bb28"
+  },
+  {
+    "path": "20-checkpoint-prefab.png",
+    "bytes": 70784,
+    "sha256": "f0e25abf69cb375713836bd801bd9361688c6e7bd30f64efbac7b58e51774cfa"
+  },
+  {
+    "path": "21-song.png",
+    "bytes": 65011,
+    "sha256": "0f530f63fe79f46a0b93b1df896803214a0dd4362a2bb99f0bfdf33961e066b7"
+  },
+  {
+    "path": "22-play-result.png",
+    "bytes": 38709,
+    "sha256": "c8b264050058f986116f1f56e078ea73da3ff526a0db7f74c63f19e46efb27c1"
+  },
+  {
+    "path": "23-player-properties.png",
+    "bytes": 50711,
+    "sha256": "8c6402bc08c880481ec5fb317c9708fcee5badeb117b31883ad10733c1cb0cbf"
+  },
+  {
+    "path": "24-boundary-schema.png",
+    "bytes": 60447,
+    "sha256": "1d848877f268552a1e9c6cfc1e7ad3d4dd3561ae6f71fdd15b6fa8a00f837df0"
+  },
+  {
+    "path": "25-reopened.png",
+    "bytes": 40189,
+    "sha256": "7f7e7aa79a467a6369e5e29432f9027f658a2eb937fded62fb363b10a0e17fa9"
+  },
+  {
+    "path": "26-budget-view.png",
+    "bytes": 59560,
+    "sha256": "8d4e3059bdb5d3a9df83e502b9ac35a040e5db246cd94b3aaf37f17cde3976b1"
+  },
+  {
+    "path": "27-dirty-after-bake.png",
+    "bytes": 36368,
+    "sha256": "9c66ee3a1c97ad832048bfb8909cac85bafba8272c09e20002b6db50ab2448e6"
+  },
+  {
+    "path": "28-unsaved-dialog.png",
+    "bytes": 58201,
+    "sha256": "014868ab5fa40fc6453105224b89e0ca4c6f8de21f4d6ecb4a7c0be738e10c6f"
+  },
+  {
+    "path": "29-final-export.png",
+    "bytes": 178518,
+    "sha256": "4f0494e53e64673a33950d288037e007e0f0658d9b229838a5c65bdbf4e67d80"
+  },
+  {
+    "path": "README.md",
+    "bytes": 4318,
+    "sha256": "876d666601721dcfd35224ce644f9358c2c4c85838f282a03d83f60681ac54db"
+  },
+  {
+    "path": "authored-game-desktop.txt",
+    "bytes": 755,
+    "sha256": "bf4302511eda07ebdf00febd294aba44f433fb4ff72d41c6a30830ea39e08b93"
+  },
+  {
+    "path": "authored-game-gba.txt",
+    "bytes": 750,
+    "sha256": "167b033d7410038badece619b8b38646ef26f2569dc128eae9899dd623229790"
+  },
+  {
+    "path": "authored-game-psp.txt",
+    "bytes": 752,
+    "sha256": "85e7dc46521b18ddea049f8e812a2bd8c761ce168fa7541894fbdf1ac9150a5f"
+  },
+  {
+    "path": "boundary-setup.txt",
+    "bytes": 62,
+    "sha256": "cda7fd1dfea252535ccb2189fc03f474e7014ee05c095879c4254fcdc9a4db67"
+  },
+  {
+    "path": "budget-console/studio-before-close.png",
+    "bytes": 47303,
+    "sha256": "806929c84f1c603de060e14c68845a8d7927f063ced57d0b4c607a5ab70478d5"
+  },
+  {
+    "path": "budget-desktop.json",
+    "bytes": 467,
+    "sha256": "fe1f27d3273011c26d5da789dc3da476fc531634f102347c0d2e1eb7d40f7744"
+  },
+  {
+    "path": "budget-gba.json",
+    "bytes": 450,
+    "sha256": "923d1751d8086271ee0c2c4c35cc2ac93b9707f45b04184363e36cfbc45d19f9"
+  },
+  {
+    "path": "budget-psp.json",
+    "bytes": 455,
+    "sha256": "ddcdc9293a81fc99f500ce06604a434e421feb288f04f00925aac58891e6b5a8"
+  },
+  {
+    "path": "build-and-bake.gui",
+    "bytes": 141,
+    "sha256": "0f3a3a48f9279905beee6ef1faf7a5b71d41eac44844ccdb72e484a93c887ed3"
+  },
+  {
+    "path": "build-studio.txt",
+    "bytes": 20364,
+    "sha256": "1aed3d0616419775d9a13dbb4409531c9ad264382aa0c9391b61969c94ac8b05"
+  },
+  {
+    "path": "check-sequential.txt",
+    "bytes": 39395,
+    "sha256": "a2a50348e9cc84d8bbf0fe7384948e3cf40fea2f32fabdfc7b8f20ac365b371d"
+  },
+  {
+    "path": "check.txt",
+    "bytes": 87963,
+    "sha256": "40db0ad07cbb982ce139d64491c375a63101619a328a1aa83e88256b00a1ff9e"
+  },
+  {
+    "path": "checkpoint-audio.gui",
+    "bytes": 637,
+    "sha256": "642615e4373180e5e84abce3cd6357a56f403de5e36791cb4592372cdc26f0ea"
+  },
+  {
+    "path": "close-budget-window.txt",
+    "bytes": 147,
+    "sha256": "e2f9d782fce59e794157235d1520b2b695a226d8509532c2c65017af100b4833"
+  },
+  {
+    "path": "close-export-window.txt",
+    "bytes": 147,
+    "sha256": "e2f9d782fce59e794157235d1520b2b695a226d8509532c2c65017af100b4833"
+  },
+  {
+    "path": "close-gba-export-window.txt",
+    "bytes": 147,
+    "sha256": "e2f9d782fce59e794157235d1520b2b695a226d8509532c2c65017af100b4833"
+  },
+  {
+    "path": "close-play-window.txt",
+    "bytes": 147,
+    "sha256": "e2f9d782fce59e794157235d1520b2b695a226d8509532c2c65017af100b4833"
+  },
+  {
+    "path": "component-defaults.cpp",
+    "bytes": 1080,
+    "sha256": "5d2321e1b5c21a5f37b363b2a5466482736cbeafb24159145ba471fd4783c39c"
+  },
+  {
+    "path": "component-defaults.txt",
+    "bytes": 282,
+    "sha256": "75ea4c9af1ae542cbf629047021f43213df7e7ebabfa035851dd267eea28f116"
+  },
+  {
+    "path": "configure-player.gui",
+    "bytes": 424,
+    "sha256": "a4370349d6ee75711db7413500a88b71f5d839dec0b6665b9e7c50d09d67dc60"
+  },
+  {
+    "path": "connect-levels.gui",
+    "bytes": 466,
+    "sha256": "928c132a069613c0c9386d5ee9d3a26c4bbc7b49f49d0d2e33e60740b2364543"
+  },
+  {
+    "path": "create-level.gui",
+    "bytes": 209,
+    "sha256": "8a60b1743d80cd065a1d7d95944f5142147237daeb97139a4762558030d8d08c"
+  },
+  {
+    "path": "create-project.gui",
+    "bytes": 223,
+    "sha256": "fe0d8dd8fd285c173d5ce7313b2826cc266f01d256534fea6fe06c1c48c4f9a4"
+  },
+  {
+    "path": "customize-assets.gui",
+    "bytes": 750,
+    "sha256": "490aecfbe1a5e2a00b39fa56890d9dc7a1f6bd518b51d0b2bf5c9c17a94fdbd6"
+  },
+  {
+    "path": "depcheck.txt",
+    "bytes": 53,
+    "sha256": "4b080685b43b3a38bd09063f4ea68e67030859c2a18e24c775d155bf6adb6eb5"
+  },
+  {
+    "path": "desktop_probe.py",
+    "bytes": 5372,
+    "sha256": "8456ed46f8de8ea05751b5ec7301322270a37c87cfca26dd6f2d86d8f57ac37e"
+  },
+  {
+    "path": "determinism-default.txt",
+    "bytes": 145,
+    "sha256": "d28583609b5573454184835b216ee494fd4fff67c4e6b5b96fc466bcabe73b3a"
+  },
+  {
+    "path": "determinism.txt",
+    "bytes": 193,
+    "sha256": "5a96e1d445cd1d94b11679d051a79bc52be0b02cc3725e673654300877821047"
+  },
+  {
+    "path": "dirty-launch-after.txt",
+    "bytes": 129,
+    "sha256": "020764dbc55395931ffddd8fd395c1f0e1e80eb3c409c04d1f0f0f9713d01faf"
+  },
+  {
+    "path": "dirty-launch-before.txt",
+    "bytes": 129,
+    "sha256": "020764dbc55395931ffddd8fd395c1f0e1e80eb3c409c04d1f0f0f9713d01faf"
+  },
+  {
+    "path": "dirty-launch.gui",
+    "bytes": 307,
+    "sha256": "778285f59cc68724d577305e9bbec2b76b3d35b07c9b7752ebcf209d2e8412b6"
+  },
+  {
+    "path": "ecs-exhaustion.cpp",
+    "bytes": 670,
+    "sha256": "7f87d08e28c391d9516acad65bbdcf1ceb5a729e59a397421793ae3243184259"
+  },
+  {
+    "path": "ecs-exhaustion.txt",
+    "bytes": 202,
+    "sha256": "51b0a44126721bbe500961ab24a00b388108b38a2006bdbed8e1351b37f5603f"
+  },
+  {
+    "path": "export-console/studio-before-close.png",
+    "bytes": 176288,
+    "sha256": "00f64731ad0918e8bdcfbc46101476de5f8c93253644b6d39b4a90317758e5bd"
+  },
+  {
+    "path": "export-gba.gui",
+    "bytes": 90,
+    "sha256": "279ccc1890e50e1b8106347ac38cd6371cf2d4f24ff967109c0b46c7338110f9"
+  },
+  {
+    "path": "export-inspection.txt",
+    "bytes": 1034,
+    "sha256": "28dec8683721b911ccd1af42977a8dfc62282b20e983c7c1a5055b76a44d2538"
+  },
+  {
+    "path": "export.gui",
+    "bytes": 85,
+    "sha256": "e98d6c9ff0676f064e0b2529859efa8fc734b9cf233eb451734508db9a54e3f9"
+  },
+  {
+    "path": "final-export-inspection.txt",
+    "bytes": 974,
+    "sha256": "d0009469b3b64bc6b597da4c1a15e430c491ed749c3654043823c50300dbadf4"
+  },
+  {
+    "path": "final-standalone/runtime-after-movement.png",
+    "bytes": 4557,
+    "sha256": "9683cd81bf26e5b442a215c3f664ee13ae67ab3e4406b5abb96839312366301b"
+  },
+  {
+    "path": "final-standalone/runtime-inspector.png",
+    "bytes": 1779,
+    "sha256": "e4a6dc404d4d39bd477a91b28d15f090bd06d9eeb67b099c67b761e9fe005b25"
+  },
+  {
+    "path": "final-standalone/runtime-level.png",
+    "bytes": 1779,
+    "sha256": "e4a6dc404d4d39bd477a91b28d15f090bd06d9eeb67b099c67b761e9fe005b25"
+  },
+  {
+    "path": "final-standalone/runtime-pause.png",
+    "bytes": 1779,
+    "sha256": "e4a6dc404d4d39bd477a91b28d15f090bd06d9eeb67b099c67b761e9fe005b25"
+  },
+  {
+    "path": "final-standalone/runtime-title.png",
+    "bytes": 499,
+    "sha256": "a74af74dd7d3269beafad9da0759f2d378c90d067591ee5e121fd9b7001fac69"
+  },
+  {
+    "path": "final-standalone/standalone-runtime.txt",
+    "bytes": 376,
+    "sha256": "f9f53dd3fd8e3c3213bc0f9ed39eedd1d692bae2e5121724089e69750f280e75"
+  },
+  {
+    "path": "final-standalone-input.txt",
+    "bytes": 233,
+    "sha256": "18361f85a1b1f205b817694137c723e8d27b5c1377212f0058bde06e3d33ed12"
+  },
+  {
+    "path": "gba-export-console/studio-before-close.png",
+    "bytes": 219577,
+    "sha256": "fd13a5c286963c564b536f2ef170bd751138a3090443986d9a61d26972101d00"
+  },
+  {
+    "path": "gba-runtime/boot-2.png",
+    "bytes": 17772,
+    "sha256": "405be30638f4ba4dac36dbf7137cf96b217394cc94f7dd22c09c0f84399ab1f0"
+  },
+  {
+    "path": "gba-runtime/boot-3.png",
+    "bytes": 1508,
+    "sha256": "45dc7ff0f271661851c9ae4f5fdbf75dec6091d6bbac23ff4aa6c57d46b885c8"
+  },
+  {
+    "path": "gba-runtime/boot-4.png",
+    "bytes": 14768,
+    "sha256": "33226247904e0842c3da9196e1dca63e7fb69fedaaf8d9e4e76311ce00c05d79"
+  },
+  {
+    "path": "gba-runtime/emulator.txt",
+    "bytes": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "path": "gba-runtime/native/phosphorus_adventure-0.png",
+    "bytes": 510,
+    "sha256": "d9365a336a0c2905b8edd44e8f646b7883ec11e9a629c5acad459aaa7955bb68"
+  },
+  {
+    "path": "gba-runtime/native/phosphorus_adventure-1.png",
+    "bytes": 1407,
+    "sha256": "58f999ee653a329cfd5fbdd282cd97e9b6f6d20afb28563375a70cd6b91a7217"
+  },
+  {
+    "path": "gba-size.txt",
+    "bytes": 432,
+    "sha256": "32127f512a16eb77e8e48bca05c3817c32a15f74a730a55ede223be4c48fa016"
+  },
+  {
+    "path": "gui-boundary.txt",
+    "bytes": 535,
+    "sha256": "13b86260938a2020d5a23569dc21517f562349818740c1a115e81a8029aa95cb"
+  },
+  {
+    "path": "gui-build-bake.txt",
+    "bytes": 433,
+    "sha256": "6ecf2c2cab1a846f0f54091f3391b40bfea960bb5d1db6a981c6c78e115c4450"
+  },
+  {
+    "path": "gui-checkpoint-audio.txt",
+    "bytes": 581,
+    "sha256": "96ddd0a588abb6b656c74e7a61df1a2631d43f47d1ba19a9900e047e7724a674"
+  },
+  {
+    "path": "gui-connect-levels.txt",
+    "bytes": 507,
+    "sha256": "8665cf3c2ec5c263acfdf021dcd0ff64d8ef5e7ac59ecdd5f6f25f0a25e9f680"
+  },
+  {
+    "path": "gui-create-level.txt",
+    "bytes": 419,
+    "sha256": "42e26cc246c8ebd94733af474a1d5ba6ca286a22b46c24f37b0abce9c848c7b5"
+  },
+  {
+    "path": "gui-create.txt",
+    "bytes": 589,
+    "sha256": "8100239e1374eb8a9d6356a1a900843ce399abb3dd039f149b391a8a6d5c65c7"
+  },
+  {
+    "path": "gui-customize-assets.txt",
+    "bytes": 584,
+    "sha256": "4db16bb01fac70e3d983d5f49f7753a41626437e9c893b1e9d80478a9c706821"
+  },
+  {
+    "path": "gui-dialog.txt",
+    "bytes": 358,
+    "sha256": "19dcc1081c193728f86a3f56c5a00bbbfd0e6ee01d8e18be32a9c9c7a9393be1"
+  },
+  {
+    "path": "gui-dirty-launch.txt",
+    "bytes": 529,
+    "sha256": "53729013823d315260dc77fa01f896258f4da007128d7d05d27666a932642a71"
+  },
+  {
+    "path": "gui-export-gba.txt",
+    "bytes": 335,
+    "sha256": "d2a82fc9ce787f7616c5b2ab301e47b952ecc7ffbbb2382ef670a1269fbc9583"
+  },
+  {
+    "path": "gui-export.txt",
+    "bytes": 335,
+    "sha256": "ae063de6413ee9c43c59e29d28d6e031de912d7bd82f4888f60b80f10e3842d1"
+  },
+  {
+    "path": "gui-flow.txt",
+    "bytes": 409,
+    "sha256": "43dc627c0df604e541e57439214315ae395b123bddacf62e45c46135efd63bdd"
+  },
+  {
+    "path": "gui-map-prefabs.txt",
+    "bytes": 417,
+    "sha256": "50fe0e1d305b13469726bcb8c17aad591dc8ac5911c2aa59f7e20edd31d323a5"
+  },
+  {
+    "path": "gui-new-map-form.txt",
+    "bytes": 382,
+    "sha256": "dafb9676515d9ffc88b43801abe883b6cb68bb6c40df08240a8e868a0e0906ba"
+  },
+  {
+    "path": "gui-paint-level.txt",
+    "bytes": 523,
+    "sha256": "2e6c97d352fc632131746cef3aa4faf736b32ccffb6ef18f45ea02e1d1249869"
+  },
+  {
+    "path": "gui-play-complete.txt",
+    "bytes": 335,
+    "sha256": "64d355c25543708de26c1e41300140f64d5c77da95b705a0cba22825faaad4c0"
+  },
+  {
+    "path": "gui-play.txt",
+    "bytes": 383,
+    "sha256": "b9bc6a851a14ac8cf2ab62a04316355f762c6171a38b20f10c42778aa6ad01e6"
+  },
+  {
+    "path": "gui-player-budget.txt",
+    "bytes": 424,
+    "sha256": "18fe06e614ef5a0a02163f026c14982ffea03c1eb38d630fe9c51f3d8904fa8a"
+  },
+  {
+    "path": "gui-reopen-export.txt",
+    "bytes": 565,
+    "sha256": "38831e1d811a5e6abd54af034c332706d3b7d916f3f96ea787f8c2e62d97edfa"
+  },
+  {
+    "path": "gui-run-panel.txt",
+    "bytes": 379,
+    "sha256": "d0ac9da8085e891b477ac01d6bd7c0b9723395ab100e89573e2e099075d20137"
+  },
+  {
+    "path": "gui-startup.txt",
+    "bytes": 393,
+    "sha256": "074f05643b2ff13afa3c9bed72f7c77470a3ef6374651ce7be14dcc3032fba5d"
+  },
+  {
+    "path": "mgba-help.txt",
+    "bytes": 1022,
+    "sha256": "4397000a9d7a894dc1282493c2d6d7c6bd1006d4fa11b76cebedd9a754d9e0ff"
+  },
+  {
+    "path": "mgba-native-probe.txt",
+    "bytes": 768,
+    "sha256": "465d780394a3e670cd44e8acbd1246da416972bf8a8b64d384f900f631239f34"
+  },
+  {
+    "path": "mgba-probe-complete.txt",
+    "bytes": 676,
+    "sha256": "1e6b293a49d803631b182567e220e948dd609d513f6b8a0adf7baf3b7900beac"
+  },
+  {
+    "path": "mgba-probe.txt",
+    "bytes": 1082,
+    "sha256": "745d27984d0d48f0a21bcc2d5d251bff5f4bf6527efdb19bd3f3102eed5d3c90"
+  },
+  {
+    "path": "mgba_probe.py",
+    "bytes": 3642,
+    "sha256": "d10bcb516aed2d1f24bd3705be7008aaa1016f8fa1f27f42524f327144565a89"
+  },
+  {
+    "path": "paint-level.gui",
+    "bytes": 664,
+    "sha256": "663b527baf94b639fcca71df55672706fade18161cb255c918216f8b30f87a46"
+  },
+  {
+    "path": "phosphorus-adventure-author-project.zip",
+    "bytes": 10962,
+    "sha256": "53436976b18dac4f721c5fda766c3a8b5e1f92bd97c8ae49892e7eb8be12db72"
+  },
+  {
+    "path": "phosphorus-adventure-gba.zip",
+    "bytes": 226199,
+    "sha256": "10bd55635482bbd90088b2a12c54d63d58fb742aa99b7c231c2ab1fffd8fe3f6"
+  },
+  {
+    "path": "phosphorus-adventure-linux.zip",
+    "bytes": 706504,
+    "sha256": "3ffea51f65a11b01960ee62fa15d818c4ad3ba197837ec933ee1150eeaa4b069"
+  },
+  {
+    "path": "play-input-complete.txt",
+    "bytes": 210,
+    "sha256": "2061fe637a23a48d62957550864a6ed0ea6992f9b9cc48b6b23e7af2472b6670"
+  },
+  {
+    "path": "play-input.txt",
+    "bytes": 47,
+    "sha256": "a78535fcbf06f11d0a2caf54d914d90e6bc903e08797d67f890d7a6cbd629b05"
+  },
+  {
+    "path": "play-runtime/runtime-after-movement.png",
+    "bytes": 4663,
+    "sha256": "ecc53135971322010443d84ef55249b5fb0c2093e86f2100780ae6a94e24db9d"
+  },
+  {
+    "path": "play-runtime/runtime-inspector.png",
+    "bytes": 1772,
+    "sha256": "8a59947ddb219b1277115f56b2f07c0775008d8f21e070ae0304811ea37ecb06"
+  },
+  {
+    "path": "play-runtime/runtime-level.png",
+    "bytes": 1772,
+    "sha256": "8a59947ddb219b1277115f56b2f07c0775008d8f21e070ae0304811ea37ecb06"
+  },
+  {
+    "path": "play-runtime/runtime-pause.png",
+    "bytes": 4663,
+    "sha256": "ecc53135971322010443d84ef55249b5fb0c2093e86f2100780ae6a94e24db9d"
+  },
+  {
+    "path": "play-runtime/runtime-title.png",
+    "bytes": 499,
+    "sha256": "a74af74dd7d3269beafad9da0759f2d378c90d067591ee5e121fd9b7001fac69"
+  },
+  {
+    "path": "play.gui",
+    "bytes": 82,
+    "sha256": "8158503580922a22ce94e115f51bbdbe4a8fb326833d0740a2df4ff1ba86dbde"
+  },
+  {
+    "path": "reopen-export.gui",
+    "bytes": 311,
+    "sha256": "c72b6c802de7b93f80be4db8b7e3110219db4d56314e28c9bf1443d2a3092896"
+  },
+  {
+    "path": "sanitize.txt",
+    "bytes": 139835,
+    "sha256": "49da7bb1d234377d581d5ef8a1c9f5dd28697059f7a9d8af44be8ed5a607ab77"
+  },
+  {
+    "path": "save-failure.cpp",
+    "bytes": 1048,
+    "sha256": "1fa3aa78a0e9cf8047391221300e1b6bac18d6ab5f168e8690673ff841f008fe"
+  },
+  {
+    "path": "save-failure.txt",
+    "bytes": 87,
+    "sha256": "99ae9f1862af3229ec0a867fb9138b94579c7e5c7f6291c0f53ec9962b6e572b"
+  },
+  {
+    "path": "standalone-input.txt",
+    "bytes": 233,
+    "sha256": "18361f85a1b1f205b817694137c723e8d27b5c1377212f0058bde06e3d33ed12"
+  },
+  {
+    "path": "standalone-runtime/runtime-after-movement.png",
+    "bytes": 2245,
+    "sha256": "b382fad6f35652f80219ad581391c409787c48ed1711bb0f49811723ec881782"
+  },
+  {
+    "path": "standalone-runtime/runtime-inspector.png",
+    "bytes": 2245,
+    "sha256": "b382fad6f35652f80219ad581391c409787c48ed1711bb0f49811723ec881782"
+  },
+  {
+    "path": "standalone-runtime/runtime-level.png",
+    "bytes": 645,
+    "sha256": "fcd9005fffe55a21b4df9ecb702af7f684623b1a41ff314d68b1a07847e43a4b"
+  },
+  {
+    "path": "standalone-runtime/runtime-pause.png",
+    "bytes": 2245,
+    "sha256": "b382fad6f35652f80219ad581391c409787c48ed1711bb0f49811723ec881782"
+  },
+  {
+    "path": "standalone-runtime/runtime-title.png",
+    "bytes": 499,
+    "sha256": "a74af74dd7d3269beafad9da0759f2d378c90d067591ee5e121fd9b7001fac69"
+  },
+  {
+    "path": "standalone-runtime/standalone-runtime.txt",
+    "bytes": 299,
+    "sha256": "81950df9660e8a1b927c555c4b68ce8e5f49dfbda9d3a9d6ec94660f9460e8fb"
+  },
+  {
+    "path": "template-identity.txt",
+    "bytes": 331,
+    "sha256": "547dbdd7c28a5a849213e31293c509ee976975a7376494769cd3d40bfe883e56"
+  },
+  {
+    "path": "title-build.txt",
+    "bytes": 2206,
+    "sha256": "50e0c68a759c047aa6cfaa9853c151019d2e4613d88f9bc449d600b8ccad9a61"
+  },
+  {
+    "path": "title-template.txt",
+    "bytes": 59,
+    "sha256": "ce81468ac42a693ffe98e5ca09f09f417af38fccf09eee558b216180a7eba01e"
+  }
+]

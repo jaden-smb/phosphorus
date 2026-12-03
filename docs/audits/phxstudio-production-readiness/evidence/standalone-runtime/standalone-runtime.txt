@@ -1,0 +1,4 @@
+[phx.sdl] init 'Phosphorus Adventure' 240x160 SW (window 720x480, vsync=1)
+[phx.sdl][INFO ] Phosphorus boot: 'Phosphorus Adventure'  ram=262144KB  sim=60Hz  ents=65536
+[phx.sdl][INFO ] level: 30x20 tiles, 2 layer(s), 7 entities (6 prefab types)
+[phx.sdl][INFO ] Phosphorus shutdown after 608 frames

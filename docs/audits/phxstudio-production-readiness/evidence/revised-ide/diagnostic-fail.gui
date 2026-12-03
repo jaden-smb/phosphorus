@@ -1,0 +1,14 @@
+wait 8
+click 385 473
+wait 3
+type src/diagnostic.cpp
+key tab
+click 520 532
+wait 3
+type #error RELAY_DIAGNOSTIC_PROBE
+key ctrl+s
+key ctrl+3
+click 45 73
+wait 240
+shot /tmp/phx-ide-compiler-error.ppm
+quit

@@ -1,0 +1,12 @@
+wait 8
+key ctrl+p
+type prefabs.json
+wait 3
+key enter
+wait 3
+shot /tmp/phx-ide-reopened-properties.ppm
+key ctrl+3
+click 45 43
+wait 600
+shot /tmp/phx-ide-custom-runtime-checks.ppm
+quit

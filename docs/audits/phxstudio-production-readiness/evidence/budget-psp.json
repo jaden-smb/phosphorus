@@ -1,0 +1,8 @@
+{ "budget": 1, "target": "psp", "title": "Phosphorus Adventure", "frames": 1800, "width": 240, "height": 160,
+  "arena": { "used": 1033368, "capacity": 4193952 },
+  "frame_scratch": { "peak": 0, "capacity": 65536 },
+  "entities": { "peak": 7, "max": 1024 },
+  "sprites": { "peak": 44, "max": 1024, "dropped": 0 },
+  "tiles_peak": 118, "batches_peak": 1,
+  "audio": { "sounds": 30, "peak": 20286, "channels": 8 },
+  "log": { "warnings": 0, "errors": 0 } }

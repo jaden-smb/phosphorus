@@ -9,6 +9,14 @@ All notable changes to Phosphorus are documented here. The format follows
 
 ### Fixed
 
+- Studio's map editor lists custom prefab types in the “place” dropdown for projects outside the engine checkout.
+
+- Ticking a prefab component in Studio preserves defaults on other prefabs and keeps existing values when re-ticked.
+
+- Project titles containing quotes or backslashes now generate buildable games and keep their original title.
+
+- Studio reports failed project and author-file saves, preserving the previous file and leaving edits unsaved.
+
 - Project asset baking rejects malformed/unsupported sources, missing or unreadable asset roots,
   duplicate identifiers and unresolved texture references with source/type diagnostics. Shared
   sprite/font sheets and cross-type names remain valid; failed bakes remove stale tier bundles

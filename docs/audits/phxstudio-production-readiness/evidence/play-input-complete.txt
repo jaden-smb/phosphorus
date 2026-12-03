@@ -1,0 +1,6 @@
+Exact-title test window: 'Phosphorus Adventure', XID=0xc00037
+captured runtime-title.png
+captured runtime-level.png
+captured runtime-inspector.png
+captured runtime-pause.png
+captured runtime-after-movement.png

@@ -1,0 +1,6 @@
+wait 8
+key ctrl+3
+click 245 132
+wait 18000
+shot /tmp/phx-audit-gba-export-result.ppm
+quit

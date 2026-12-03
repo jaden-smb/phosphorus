@@ -1,0 +1,33 @@
+wait 8
+key ctrl+p
+type cavern.tmj
+wait 3
+key enter
+wait 3
+click 860 40
+click 795 74
+click 780 249
+click 765 238
+key ctrl+a
+type PlatformerController_speed
+key tab
+click 858 238
+key ctrl+a
+type 85
+key tab
+click 780 253
+click 765 253
+key ctrl+a
+type PlatformerController_jump
+key tab
+click 858 253
+key ctrl+a
+type 220
+key tab
+key ctrl+s
+wait 4
+shot /tmp/phx-audit-player-properties.ppm
+key ctrl+3
+click 45 103
+wait 18000
+quit

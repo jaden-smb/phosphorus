@@ -1,0 +1,12 @@
+mGBA process: 62952 owned X11 windows: [14680065, 12582927, 12582918, 12582931, 12582933]
+Window: mgba-qt
+import: missing an image filename `/home/jaden/Documents/projects/phosphorus/docs/audits/phxstudio-production-readiness/evidence/gba-runtime/boot-0.png' @ error/import.c/ImportImageCommand/1291.
+readback result: 1
+import: missing an image filename `/home/jaden/Documents/projects/phosphorus/docs/audits/phxstudio-production-readiness/evidence/gba-runtime/boot-1.png' @ error/import.c/ImportImageCommand/1291.
+readback result: 1
+Window: mGBA - PHOSPHORUSAD (62.6 fps) - 0.10.5
+Native screenshot files: ['phosphorus_adventure-1.png', 'phosphorus_adventure-0.png']
+readback result: 0
+readback result: 0
+readback result: 0
+Closed only the probe-created mGBA process

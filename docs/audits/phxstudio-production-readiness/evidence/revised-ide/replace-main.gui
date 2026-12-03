@@ -1,0 +1,16 @@
+wait 8
+key ctrl+p
+type src/main.cpp
+wait 3
+key enter
+wait 3
+key ctrl+a
+key ctrl+v
+key ctrl+s
+wait 3
+shot /tmp/phx-ide-main.ppm
+key ctrl+3
+click 45 73
+wait 1200
+shot /tmp/phx-ide-custom-build.ppm
+quit

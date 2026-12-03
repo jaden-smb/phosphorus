@@ -1,0 +1,12 @@
+mGBA process: 80958 owned X11 windows: [10485761, 8388623, 8388614, 8388627, 8388629]
+Window: mgba-qt
+import: missing an image filename `/home/jaden/Documents/projects/phosphorus/docs/audits/phxstudio-production-readiness/evidence/revised-ide/gba-fixed-font/boot-0.png' @ error/import.c/ImportImageCommand/1291.
+readback result: 1
+import: missing an image filename `/home/jaden/Documents/projects/phosphorus/docs/audits/phxstudio-production-readiness/evidence/revised-ide/gba-fixed-font/boot-1.png' @ error/import.c/ImportImageCommand/1291.
+readback result: 1
+Window: mGBA - LANTERNRELAY (61.8 fps) - 0.10.5
+Native screenshot files: ['lantern_relay-0.png', 'lantern_relay-1.png']
+readback result: 0
+readback result: 0
+readback result: 0
+Closed only the probe-created mGBA process

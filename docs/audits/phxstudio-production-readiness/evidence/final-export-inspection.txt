@@ -1,0 +1,16 @@
+ZIP CRC: None
+phosphorus_adventure-linux/README.txt 422 0o100644
+phosphorus_adventure-linux/phosphorus_adventure 1222664 0o100755
+phosphorus_adventure-linux/build/phosphorus_adventure.phxp 237864 0o100644
+README.txt a71ac9a23335db683b383ecb57166eb717a1c30c872913bbdb10bb461ce0bb2c
+build/phosphorus_adventure.phxp 766ad37d0447e26185f8151cbcb1ffd673ea248ec4f31f45f45f7d578c6fca6e
+phosphorus_adventure 980bef1027920c82ccb2a0856a3888ef8701250072a05ed85baf2102343b3be5
+	linux-vdso.so.1 (0x00007fa76daf7000)
+	libSDL2-2.0.so.0 => /usr/lib/libSDL2-2.0.so.0 (0x00007fa76da3d000)
+	libstdc++.so.6 => /usr/lib/libstdc++.so.6 (0x00007fa76d600000)
+	libm.so.6 => /usr/lib/libm.so.6 (0x00007fa76d906000)
+	libgcc_s.so.1 => /usr/lib/libgcc_s.so.1 (0x00007fa76d8d9000)
+	libc.so.6 => /usr/lib/libc.so.6 (0x00007fa76d200000)
+	/lib64/ld-linux-x86-64.so.2 => /usr/lib64/ld-linux-x86-64.so.2 (0x00007fa76daf9000)
+
+Working directory for independent launch: /tmp; engine not on resource search path.

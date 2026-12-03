@@ -139,6 +139,7 @@ struct FileNode {
 // Directories the Explorer never lists (VCS internals, per-config object dirs, caches).
 inline bool hidden_entry(const std::string& name, bool dir) {
     if (name == ".git" || name == ".cache" || name == ".vscode" || name == ".idea" || name == "__pycache__") return true;
+    if (dir && name.rfind(".phx-save-", 0) == 0) return true;
     if (dir && (name.rfind("obj-", 0) == 0 || name == "asan" || name == "cmake-check" || name == "cmake-verify" || name == "CMakeFiles")) return true;
     return false;
 }

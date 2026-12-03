@@ -484,7 +484,9 @@ DIALOGUE_SRC := $(APP_SRC) engine/resource/src/cache.cpp engine/runtime/src/leve
 DIALOGUE_OBJ := $(patsubst %.cpp,$(HOSTOBJ)/%.o,$(DIALOGUE_SRC))
 DIALOGUE     := $(BUILD)/phx_dialogue
 
-EDITORS_SRC := $(APP_SRC) tools/common/ttf_text.cpp tests/suites/editors_test.cpp
+EDITORS_SRC := $(APP_SRC) engine/audio/src/mixer.cpp engine/resource/src/cache.cpp \
+               engine/runtime/src/level.cpp engine/runtime/src/behaviours.cpp engine/runtime/src/component_schema.cpp \
+               tools/common/ttf_text.cpp tests/suites/editors_test.cpp
 EDITORS_OBJ := $(patsubst %.cpp,$(HOSTOBJ)/%.o,$(EDITORS_SRC))
 EDITORS_OBJ += $(HOSTOBJ)/tools/phxstudio/ed_map.o $(HOSTOBJ)/tools/phxstudio/ed_sprite.o
 EDITORS     := $(BUILD)/phx_editors
@@ -1442,7 +1444,7 @@ phxnew: $(PHXNEW)
 
 project-check: $(PHXNEW) $(PHXSPRITE) $(PHXTILE) $(PHXSND) $(PHXBIN) $(PHXPACK)
 	@rm -rf $(BUILD)/projcheck
-	@./$(PHXNEW) $(PROJCHECK_DIR) "Project Check" >/dev/null
+	@./$(PHXNEW) $(PROJCHECK_DIR) 'Project "Check"\' >/dev/null
 	@$(MAKE) -s --no-print-directory game-assets PROJECT=$(PROJCHECK_DIR) TIER=2 >/dev/null
 	@$(MAKE) -s --no-print-directory project-run PROJECT=$(PROJCHECK_DIR) PROFILE=desktop BUNDLE=phxp
 	@python3 tools/common/test_project_config.py $(PROJCHECK_DIR) $(PHXNEW)

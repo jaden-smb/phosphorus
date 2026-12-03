@@ -97,7 +97,7 @@ public:
     int icon() const override { return kIconFileMap; }
     bool dirty() const override { return doc.dirty; }
     bool save(Host& h, std::string* err) override {
-        if (!doc.save_file(path)) { if (err) *err = "cannot write " + path; return false; }
+        if (!doc.save_file(path, err)) return false;
         disk_stamp = file_stamp(path);
         h.file_saved(path);
         return true;

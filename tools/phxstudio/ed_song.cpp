@@ -66,12 +66,7 @@ public:
     int icon() const override { return kIconFileSound; }
     bool dirty() const override { return dirty_; }
     bool save(Host& h, std::string* err) override {
-        const std::string t = phxtool::song_to_json(song);
-        FILE* f = std::fopen(path.c_str(), "wb");
-        if (!f) { if (err) *err = "cannot write " + path; return false; }
-        const bool ok = std::fwrite(t.data(), 1, t.size(), f) == t.size();
-        std::fclose(f);
-        if (!ok) { if (err) *err = "short write to " + path; return false; }
+        if (!phxtool::save_author_text(path, phxtool::song_to_json(song), err)) return false;
         dirty_ = false;
         disk_stamp = file_stamp(path);
         h.file_saved(path);

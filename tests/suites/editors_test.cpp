@@ -22,6 +22,8 @@
 #include "phx/platform/gfx_soft.h"
 #include "phx/render/renderer.h"
 #include "phx/input/input.h"
+#include "phx/runtime/behaviours.h"
+#include "phx/runtime/main.h"
 #include "twk.h"
 #include "ttf_text.h"                               // the Studio's TrueType text (tools/common)
 #include "builders.h"                               // the bake's loaders (sprite defs, bin tables)
@@ -35,6 +37,7 @@
 #include "../../tools/phxstudio/pixeldoc.h"
 #include "../../tools/phxstudio/project.h"
 #include "../../tools/phxstudio/host.h"
+#include "../../tools/phxstudio/prefab_types.h"
 #include "../../tools/phxstudio/projectdoc.h"
 #include "../../tools/phxstudio/components.h"
 #include "../../tools/phxstudio/spawnart.h"
@@ -44,14 +47,27 @@
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <random>
 #include <string>
 #include <vector>
+#if !defined(_WIN32)
+#include <csignal>
+#include <sys/resource.h>
+#endif
 
 extern "C" void phx_null_desktop_push(const phx_desktop_event* e);
 extern "C" void phx_null_desktop_set_mouse(int x, int y, uint32_t buttons, uint16_t mods);
 extern "C" const uint32_t* phx_null_overlay_peek(int* w, int* h);
 
 using namespace phxstudio;
+
+struct EditorTuning {
+    phx::scalar strength = phx::s_from_q16(98304);
+    bool enabled = true;
+    int16_t delay = 6;
+};
+PHX_COMPONENT(EditorTuning, PHX_FIELD(EditorTuning, strength), PHX_FIELD(EditorTuning, enabled),
+              PHX_FIELD(EditorTuning, delay));
 
 namespace {
 
@@ -1224,13 +1240,107 @@ PHX_TEST(prefab_inspector_applies_reflected_components) {
     CHECK(d.fields[2].name == "Enemy_range" && d.fields[2].type == "i16" && d.records[0][2] == 24);
     CHECK(d.fields[3].type == "f32" && d.flt_cell(0, 3) == 1.5 && d.fields[4].type == "u8" && d.records[0][4] == 1);
     CHECK(d.fields[5].name == "Enemy_target" && d.fields[5].type == "str16");
-    CHECK(d.records[1][2] == 0 && !record_has_component(d, 1, "Enemy"));   // the other record is untouched
+    CHECK(!d.has_cell(1, 2) && !record_has_component(d, 1, "Enemy"));
     CHECK(set_record_component(d, 0, *s.find("Coin"), true) && d.str_cell(0, 1) == "Enemy Coin" && d.fields.size() == 7);
     CHECK(set_record_component(d, 0, enemy, false) && d.str_cell(0, 1) == "Coin" && d.fields.size() == 7);  // columns stay
     CHECK(!set_record_component(d, 1, enemy, false));                 // not on: no change
     // the result still bakes through phxbin's own dialect
     phxtool::BinDoc back;
     CHECK(phxtool::BinDoc::load(d.save_json(), back) && back.fields.size() == 7 && back.str_cell(0, 1) == "Coin");
+}
+
+PHX_TEST(prefab_toggle_preserves_defaults_and_overrides_in_baked_level) {
+    using namespace phx;
+    const char* schema_path = "build/e_toggle_components.json";
+    const char* table_path = "build/e_toggle_prefabs.json";
+    const char* map_path = "build/e_toggle_level.tmj";
+    const char* tiles_path = "build/e_toggle_tiles.png";
+    const char* bundle_path = "build/e_toggle.phxp";
+    CompSchema schema;
+    CHECK(write_component_schema(schema_path) && CompSchema::parse(read_head(schema_path, 65536), schema));
+    const auto* patrol = schema.find("Patrol");
+    const auto* tuning = schema.find("EditorTuning");
+    CHECK(patrol && tuning);
+    if (!patrol || !tuning) return;
+
+    phxtool::BinDoc doc;
+    CHECK(phxtool::BinDoc::load(R"({"struct":"Prefab","fields":[{"name":"type","type":"str16"},
+        {"name":"components","type":"str64"},{"name":"Patrol_range","type":"i16"},
+        {"name":"EditorTuning_delay","type":"i16"}],"records":[
+        {"type":"a","components":"Patrol EditorTuning","Patrol_range":24,"EditorTuning_delay":0},
+        {"type":"b"},{"type":"c"}]})", doc));
+    CHECK(set_record_component(doc, 1, *patrol, true));
+    CHECK(set_record_component(doc, 1, *tuning, true));
+    const auto field = [&](const char* name) {
+        return size_t(std::find_if(doc.fields.begin(), doc.fields.end(),
+                                   [&](const auto& f) { return f.name == name; }) - doc.fields.begin());
+    };
+    CHECK(doc.cell_text(1, field("EditorTuning_delay")) == "6");  // existing column, unconfigured cell
+    CHECK(doc.set_cell_text(1, field("Patrol_speed"), "12"));
+    CHECK(doc.set_cell_text(1, field("EditorTuning_delay"), "0"));
+    CHECK(set_record_component(doc, 1, *patrol, false));
+    CHECK(set_record_component(doc, 1, *tuning, false));
+    CHECK(phxtool::BinDoc::load(doc.save_json(), doc));
+    CHECK(doc.cell_text(2, field("Patrol_speed")).empty() &&
+          doc.cell_text(2, field("EditorTuning_enabled")).empty());
+    CHECK(set_record_component(doc, 1, *patrol, true));
+    CHECK(set_record_component(doc, 1, *tuning, true));
+
+    auto map = phxtool::TmapDoc::blank(4, 2, 8, 8, "tiles");
+    map.add_spawn("a", 4, 4);
+    map.add_spawn("b", 20, 4);
+    map.add_spawn("c", 28, 4);
+    map.set_prop(0, "body", "int", "1");
+    phxtool::BundleWriter writer(2);
+    const bool baked = doc.save_file(table_path) && map.save_file(map_path) &&
+                       PixelDoc::blank(8, 8, 0xff0000ffu).save_png(tiles_path) &&
+                       phxtool::build_png(writer, tiles_path, "tiles") &&
+                       phxtool::build_tmj(writer, map_path, "level") &&
+                       phxtool::build_bin(writer, table_path, "prefabs") && writer.write(bundle_path);
+    CHECK(baked);
+    if (!baked) return;
+
+    struct PrefabGame final : Game {
+        const char* bundle;
+        explicit PrefabGame(const char* path) : bundle(path) {}
+        void on_start(App& app) override {
+            app.request_quit();
+            auto cache = ResourceCache::create(app.mem().persistent());
+            const bool mounted = cache && cache.val->mount(app.platform(), bundle) == Status::Ok;
+            CHECK(mounted);
+            if (!mounted) return;
+            Level level;
+            PhysicsWorld physics;
+            const auto status = level.load(app, *cache.val, &physics);
+            CHECK(status == Status::Ok);
+            if (status == Status::Ok) {
+                auto& world = app.world();
+                const auto a = level.find(world, "a"_hash), b = level.find(world, "b"_hash), c = level.find(world, "c"_hash);
+                CHECK(a != ecs::kInvalid && b != ecs::kInvalid && c != ecs::kInvalid);
+                const auto* ap = world.get<Patrol>(a);
+                const auto* bp = world.get<Patrol>(b);
+                const auto* at = world.get<EditorTuning>(a);
+                const auto* bt = world.get<EditorTuning>(b);
+                CHECK(ap && ap->speed == Patrol{}.speed && ap->range == 24);
+                CHECK(at && at->strength == EditorTuning{}.strength && at->enabled && at->delay == 0);
+                CHECK(bp && bp->speed == s_from_int(12) && bp->range == Patrol{}.range);
+                CHECK(bt && bt->strength == EditorTuning{}.strength && bt->enabled && bt->delay == 0);
+                CHECK(!world.has<Patrol>(c) && !world.has<EditorTuning>(c));
+                Behaviours behaviours;
+                behaviours.start(app, level, *cache.val, physics);
+                behaviours.update(app, s_from_q16(1092));  // one 60 Hz step
+                const auto* body = world.get<Body>(a);
+                CHECK(body && body->vel.x == Patrol{}.speed);
+                level.unload(app);
+            }
+            cache.val->unmount_all(app.platform());
+        }
+    } game(bundle_path);
+    Config cfg = Config::from_defaults();
+    cfg.title = "editors prefab toggle"; cfg.width = 32; cfg.height = 16;
+    cfg.total_ram = 8u << 20; cfg.frame_scratch = 64u << 10; cfg.max_entities = 16;
+    App app(cfg);
+    CHECK(app.run(&game) == 0);
 }
 
 PHX_TEST(project_identity_and_build_configuration) {
@@ -1253,6 +1363,83 @@ PHX_TEST(project_identity_and_build_configuration) {
     CHECK(!ProjectDoc::parse(R"({"id":"My Game"})", "/tmp/game", p, &err));
     CHECK(!ProjectDoc::parse(R"({"build":"unknown"})", "/tmp/game", p, &err));
 }
+
+PHX_TEST(external_project_prefab_types_are_listed) {
+    namespace fs = std::filesystem;
+    const fs::path tmp = fs::temp_directory_path() /
+                         ("phx-editors-prefabs-" + std::to_string(std::random_device{}()));
+    std::error_code ec;
+    const bool made = fs::create_directory(tmp, ec);
+    CHECK(made);
+    if (!made) return;
+
+    const std::string dir = (tmp / "game").generic_string();
+    CHECK(create_project(dir, "External Game"));
+    CHECK(write_file(dir + "/assets/custom.json",
+                     R"({"struct":"CustomPrefab","fields":[{"name":"type","type":"str16"}],"records":[{"type":"ember"}]})"));
+    ProjectDoc project;
+    CHECK(ProjectDoc::load(dir, project));
+    const AccessPolicy policy{ false, find_repo_root("."), project.dir };
+    CHECK(!path_within(project.dir, policy.engine_root));
+    FileTree tree;
+    tree.open(project.dir);
+    const auto types = list_prefab_types(tree, tree.all_files(),
+                                         [&](const std::string& path) { return policy.access(path) != Access::None; });
+    CHECK(std::find(types.begin(), types.end(), "ember") != types.end());
+
+    fs::remove_all(tmp, ec);
+    CHECK(!ec);
+}
+
+#if !defined(_WIN32)
+PHX_TEST(buffered_save_failure_reports_error_and_preserves_original) {
+    namespace fs = std::filesystem;
+    const std::string dir = "build/e_failed_save";
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    fs::create_directories(dir, ec);
+    CHECK(!ec);
+    const std::string path = dir + "/script.cpp";
+    CHECK(write_file(path, "old script\n"));
+    ProjectDoc project;
+    project.dir = dir;
+    project.id = "save_probe";
+    project.name = "Old Title";
+    CHECK(project.save());
+    const std::string previous_json = read_head(project.file(), 8192);
+
+    TextDoc text;
+    text.set_text(std::string(256, 'x'));
+    text.dirty = true;
+    project.name = "Unsaved Title";
+    rlimit previous{};
+    const int got = getrlimit(RLIMIT_FSIZE, &previous);
+    CHECK(got == 0);
+    if (got != 0) return;
+    const auto old_signal = std::signal(SIGXFSZ, SIG_IGN);
+    CHECK(old_signal != SIG_ERR);
+    if (old_signal == SIG_ERR) return;
+    const rlimit limit{32, previous.rlim_max};
+    const int limited = setrlimit(RLIMIT_FSIZE, &limit);
+    std::string text_error, project_error, create_error;
+    bool text_saved = false, project_saved = false, project_created = false;
+    if (limited == 0) {
+        text_saved = text.save_file(path, &text_error);
+        project_saved = project.save(&project_error);
+        project_created = create_project(dir + "/new", "New Project", &create_error);
+        CHECK(setrlimit(RLIMIT_FSIZE, &previous) == 0);
+    }
+    std::signal(SIGXFSZ, old_signal);
+    CHECK(limited == 0);
+    CHECK(!text_saved && text.dirty && text_error.find(path) != std::string::npos);
+    CHECK(read_head(path, 8192) == "old script\n");
+    CHECK(!project_saved && project_error.find(project.file()) != std::string::npos);
+    CHECK(!previous_json.empty() && read_head(project.file(), 8192) == previous_json);
+    CHECK(!project_created && create_error.find("src/main.cpp") != std::string::npos);
+    CHECK(!fs::exists(dir + "/new/src/main.cpp") && !ProjectDoc::is_project_dir(dir + "/new"));
+    fs::remove_all(dir, ec);
+}
+#endif
 
 PHX_TEST(new_project_template_is_complete_and_bakeable) {
     namespace fs = std::filesystem;
@@ -1295,7 +1482,7 @@ PHX_TEST(new_project_template_is_complete_and_bakeable) {
     }
     phxtool::TiledMap tm;
     CHECK(phxtool::tiled_load(tmj, tm, &err) && tm.tileset == "tiles" && tm.layers.size() == 2 && tm.spawns.size() == 7);
-    {   // the prefab table names every spawn type the level places, and the map editor offers them
+    {   // the prefab table names every spawn type the level places
         std::string pj;
         FILE* f = std::fopen((dir + "/assets/prefabs.json").c_str(), "rb");
         if (f) { char b[8192]; size_t n; while ((n = std::fread(b, 1, sizeof(b), f)) > 0) pj.append(b, n); std::fclose(f); }

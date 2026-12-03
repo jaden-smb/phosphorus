@@ -23,12 +23,8 @@ namespace {
 bool write_text_file(const std::string& path, const std::string& text, std::string* err) {
     std::error_code ec;
     pfs::create_directories(pfs::path(path).parent_path(), ec);
-    FILE* f = std::fopen(path.c_str(), "wb");
-    if (!f) { if (err) *err = "cannot write " + path; return false; }
-    const bool ok = std::fwrite(text.data(), 1, text.size(), f) == text.size();
-    std::fclose(f);
-    if (!ok && err) *err = "short write to " + path;
-    return ok;
+    if (ec) { if (err) *err = "cannot create the folder for " + path + ": " + ec.message(); return false; }
+    return phxtool::save_author_text(path, text, err);
 }
 
 bool exists(const std::string& p) { std::error_code ec; return pfs::exists(p, ec); }
@@ -783,14 +779,7 @@ void Workspace::new_image(Host& h, const std::string& dir0) {
 static bool create_text(Host& h, const std::string& path, const std::string& text, std::string& err) {
     if (h.access(path) != Access::Write) { err = "that folder is outside the project"; return false; }
     if (pfs::exists(path)) { err = "that file already exists"; return false; }
-    std::error_code ec;
-    pfs::create_directories(pfs::path(path).parent_path(), ec);
-    FILE* f = std::fopen(path.c_str(), "wb");
-    if (!f) { err = "cannot write " + path; return false; }
-    const bool ok = std::fwrite(text.data(), 1, text.size(), f) == text.size();
-    std::fclose(f);
-    if (!ok) err = "short write to " + path;
-    return ok;
+    return write_text_file(path, text, &err);
 }
 
 void Workspace::new_font(Host& h, const std::string& dir0) {
@@ -952,7 +941,7 @@ void Workspace::new_map(Host& h, const std::string& dir0) {
             }
             std::error_code ec;
             pfs::create_directories(pfs::path(tmj).parent_path(), ec);
-            if (!d.save_file(tmj)) { st->err = "cannot write " + tmj; return true; }
+            if (!d.save_file(tmj, &st->err)) return true;
             refresh_tree();
             tree.reveal(rel(h, tmj));
             open(h, tmj);
@@ -1000,7 +989,7 @@ void Workspace::new_table(Host& h, const std::string& dir0) {
             if (exists(json)) { st->err = "that file already exists"; return true; }
             std::error_code ec;
             pfs::create_directories(pfs::path(json).parent_path(), ec);
-            if (!d.save_file(json)) { st->err = "cannot write " + json; return true; }
+            if (!d.save_file(json, &st->err)) return true;
             refresh_tree();
             tree.reveal(rel(h, json));
             open(h, json);

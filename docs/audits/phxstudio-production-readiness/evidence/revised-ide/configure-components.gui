@@ -1,0 +1,39 @@
+wait 8
+key ctrl+p
+type prefabs.json
+wait 3
+key enter
+wait 3
+shot /tmp/phx-ide-custom-component-list.ppm
+click 750 309
+click 750 375
+click 750 287
+wait 3
+shot /tmp/phx-ide-player-attached.ppm
+click 850 264
+key ctrl+a
+type 96
+key enter
+click 850 280
+key ctrl+a
+type 210
+key enter
+click 850 296
+key ctrl+a
+type 2
+key enter
+click 850 328
+key ctrl+a
+type relay_win
+key tab
+click 210 102
+click 750 399
+click 750 377
+key ctrl+s
+wait 3
+shot /tmp/phx-ide-enemy-attached.ppm
+key ctrl+3
+click 145 73
+wait 600
+shot /tmp/phx-ide-custom-bake.ppm
+quit

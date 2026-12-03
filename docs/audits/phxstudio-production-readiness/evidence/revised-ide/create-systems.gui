@@ -1,0 +1,13 @@
+wait 8
+click 385 473
+wait 3
+type src/gameplay.cpp
+key tab
+click 520 532
+wait 3
+key ctrl+a
+key ctrl+v
+key ctrl+s
+wait 3
+shot /tmp/phx-ide-systems.ppm
+quit

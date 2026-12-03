@@ -1,0 +1,2 @@
+determinism gate: pc (scalar=float) vs gba_sim (scalar=fixed16)
+DETERMINISM PASS (17 suite outcomes + the rendered frame identical across tiers)

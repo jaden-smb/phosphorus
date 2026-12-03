@@ -1,0 +1,417 @@
+[
+  {
+    "path": "01-header.png",
+    "bytes": 76215,
+    "sha256": "bb2245e9b4ee0a5b1e9d4f6d659a42c10f899b829440eed75cd6e53c890f4a0f"
+  },
+  {
+    "path": "02-custom-build.png",
+    "bytes": 60610,
+    "sha256": "f12473b4d5e2ec34a16d79413c7a8b33f284ab66649023060d747e45ef455bec"
+  },
+  {
+    "path": "03-player-component.png",
+    "bytes": 74895,
+    "sha256": "afcdbc894737bcc424d4e81e727bf915205f8d3d71ce4a261073890245fce035"
+  },
+  {
+    "path": "04-enemy-component.png",
+    "bytes": 77762,
+    "sha256": "457f91d1fdb248c9ecc0c7ae41df7d520742bc78c49f2cff22414da58c3e15b8"
+  },
+  {
+    "path": "05-custom-runtime-checks.png",
+    "bytes": 161580,
+    "sha256": "09bb88250419b44ed6d90a42e057765137557db370518855830be43ad68ead54"
+  },
+  {
+    "path": "06-reopened-properties.png",
+    "bytes": 78679,
+    "sha256": "badfdb6719b47a1a2e69c34e6c338dc2e716db6da8a5901214a9bc67eb5cf2a2"
+  },
+  {
+    "path": "07-compiler-error.png",
+    "bytes": 67383,
+    "sha256": "189377eda2286a0e03814b2fcce2736505c9d3e39335955441600042ecd2cf39"
+  },
+  {
+    "path": "08-error-navigation.png",
+    "bytes": 65491,
+    "sha256": "9715e25c97c44a213ba02fdf32b6cae340e88e1056faed3b2e044086ff1f48db"
+  },
+  {
+    "path": "08b-error-navigation.png",
+    "bytes": 27126,
+    "sha256": "308af329ca8bd8d082810e421de687eef40376a0d5944cd3079af34ec0c1f33a"
+  },
+  {
+    "path": "09-build-recovered.png",
+    "bytes": 105062,
+    "sha256": "eaa4b64871c9d085654cb582923bf16334e840cd0485b7f8ce1d8498afc703f1"
+  },
+  {
+    "path": "09b-build-recovered.png",
+    "bytes": 98450,
+    "sha256": "090380572d24935f127c2e566529460943b4105d938629fc50d8555ebec58008"
+  },
+  {
+    "path": "10-debug.png",
+    "bytes": 120665,
+    "sha256": "0b42ce915ae56f4c60994c34bffc09d0800b775dd314a63d7ce6758103357ec3"
+  },
+  {
+    "path": "10b-debug.png",
+    "bytes": 170306,
+    "sha256": "640481af1457a1a9abc5e2232d3e3144846b2c74a7f72021f3c848c667d5d07b"
+  },
+  {
+    "path": "11-linux-export.png",
+    "bytes": 186854,
+    "sha256": "2a5c9f6c4cea1d3923914e0ad1ee7f2560ad8b4fa81cc85f7e7080c9a48927b0"
+  },
+  {
+    "path": "12-crash-debug.png",
+    "bytes": 150354,
+    "sha256": "0705a6ab704a4c85d1c546727a3068c48d6ed422f8ce7605067c5a2a8348216f"
+  },
+  {
+    "path": "13-gba-export.png",
+    "bytes": 181435,
+    "sha256": "8bd8f3568c37f5102822170e4acb91c1b23889982fa6af5923d20a2066effe96"
+  },
+  {
+    "path": "README.md",
+    "bytes": 2623,
+    "sha256": "81feb4ba8e1bcf4275e8ec3ce068e41c344287ceb1776a993f3f824c30d3b49e"
+  },
+  {
+    "path": "authored-prefabs.json",
+    "bytes": 2461,
+    "sha256": "70bde4c2a82d403553a1644d466dbd39e8a3744cf17b1e01fb53cca69955c46d"
+  },
+  {
+    "path": "check.txt",
+    "bytes": 31851,
+    "sha256": "f65e19e51d58491164b4c635b1bded3ade70853bbc72fcd4757088b4df59d58b"
+  },
+  {
+    "path": "components.json",
+    "bytes": 1918,
+    "sha256": "db6af615727f3e0102251fd9e4f62f82b913d40cfb0925e2c01b328fa20264d7"
+  },
+  {
+    "path": "configure-components.gui",
+    "bytes": 537,
+    "sha256": "44bda4685a80e47f86f37bd1b65ae8a3baf42c92c1f6be07d8aa27b7a9486044"
+  },
+  {
+    "path": "crash-debug.gui",
+    "bytes": 375,
+    "sha256": "8dc78dadfd29747dcf65653dbe7ffaa0541b880f692f399be4dce9bbc2267349"
+  },
+  {
+    "path": "create-game.gui",
+    "bytes": 168,
+    "sha256": "d6105c1b522ac2dd9dcfebf4b91104c6f9fa1e56b7862341d565e9592b9a6ad8"
+  },
+  {
+    "path": "create-header.gui",
+    "bytes": 151,
+    "sha256": "71c7077638be4af7d794e566fc7e7015b8f137a699a367699ddd0707c671283a"
+  },
+  {
+    "path": "create-systems.gui",
+    "bytes": 154,
+    "sha256": "066b3f19f7fc787af11c1abc544ba3cb47dad82e937d54bd5fb8b339c00d2b20"
+  },
+  {
+    "path": "custom-desktop-runtime.txt",
+    "bytes": 1725,
+    "sha256": "531b5c33e7343f3b5cf7779e5213ece48f3b9d33cdb05bfb86ffd231de6a82e1"
+  },
+  {
+    "path": "custom-gba-runtime.txt",
+    "bytes": 1724,
+    "sha256": "1fcf21f3ee369104dd422f247199003814940b65a4311fc46abcbea728af8ccb"
+  },
+  {
+    "path": "custom-psp-runtime.txt",
+    "bytes": 1725,
+    "sha256": "531b5c33e7343f3b5cf7779e5213ece48f3b9d33cdb05bfb86ffd231de6a82e1"
+  },
+  {
+    "path": "desktop-profile.txt",
+    "bytes": 74,
+    "sha256": "03e3b560bfb7d8446de589ae3bdde85c8942c46c0e1671cd90aabf1aa0a6a0be"
+  },
+  {
+    "path": "diagnostic-crash.cpp",
+    "bytes": 282,
+    "sha256": "e41ec090220575594ff96aa65d9b29507ede2a2e65a22f52ed7832211a42e91d"
+  },
+  {
+    "path": "diagnostic-fail.gui",
+    "bytes": 201,
+    "sha256": "eb2c0c62930be7285a4eaf3ffe33e54a689ce58d31441b866d820b2e8d1f597a"
+  },
+  {
+    "path": "diagnostic-recover-corrected.gui",
+    "bytes": 377,
+    "sha256": "0e5b283661aca459b2b6e8b7fada482b07fa5838a34e85fae84e94dd2df10694"
+  },
+  {
+    "path": "diagnostic-recover.gui",
+    "bytes": 345,
+    "sha256": "c94530ac777dbd0094090f1e295050fcbe89aa4f6bb2b255e4eff408bd16d306"
+  },
+  {
+    "path": "export-inspection.json",
+    "bytes": 197,
+    "sha256": "b1823175f348e2e9273377e8381fc866fae6ee29d8249ef101bdc6a7ddf8c4c7"
+  },
+  {
+    "path": "exported-runtime.txt",
+    "bytes": 1642,
+    "sha256": "71d9f5b5a1c4ca36af6e32724a0c63d3e59eadf99e371a912de2111295ae3ec8"
+  },
+  {
+    "path": "final-export-validation.txt",
+    "bytes": 2752,
+    "sha256": "64e37d0e82546def1d712a98ded27b8287396af8f2ce4924d75136697c55bffe"
+  },
+  {
+    "path": "gameplay.cpp",
+    "bytes": 1999,
+    "sha256": "38154959c7317af243c1e6250c57b797017f44e67882c45e812a175fa147a2bf"
+  },
+  {
+    "path": "gameplay.h",
+    "bytes": 896,
+    "sha256": "322c6b11a0ea45133a7abbd67edfbda79118cc7e016285c3c872d1c532619e55"
+  },
+  {
+    "path": "gba-fixed-font/boot-2.png",
+    "bytes": 17307,
+    "sha256": "acba83eca10595e69fef3eb4d588258ec292ceba0b0ed1690449099ef54cd3c1"
+  },
+  {
+    "path": "gba-fixed-font/boot-3.png",
+    "bytes": 1508,
+    "sha256": "45dc7ff0f271661851c9ae4f5fdbf75dec6091d6bbac23ff4aa6c57d46b885c8"
+  },
+  {
+    "path": "gba-fixed-font/boot-4.png",
+    "bytes": 14207,
+    "sha256": "d22deac812f1539009c38ae451e414f17c842b6f6f4afb53b3b46372ad05a93a"
+  },
+  {
+    "path": "gba-fixed-font/emulator.txt",
+    "bytes": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "path": "gba-fixed-font/native/lantern_relay-0.png",
+    "bytes": 1227,
+    "sha256": "c0c3fd4a50c738912e960c69a3cbaf71e865c843101a7715a4fbcf5d4b4ee733"
+  },
+  {
+    "path": "gba-fixed-font/native/lantern_relay-1.png",
+    "bytes": 1945,
+    "sha256": "e249ce48094f2f1b766bb986916d032d6c574703c0164e2d565199eac553e95a"
+  },
+  {
+    "path": "gba-profile.txt",
+    "bytes": 77,
+    "sha256": "5a63b54ba82ae026c6ac4191c01cb9ebdd954dfe251d022d658b246aed91686e"
+  },
+  {
+    "path": "gui-components-bake.txt",
+    "bytes": 551,
+    "sha256": "d9d08cdc410f0bd6fc2fbf1ab97105c80be3d1c477e3fe2fae91a2c2651bbd42"
+  },
+  {
+    "path": "gui-crash-debug-gba-export.txt",
+    "bytes": 477,
+    "sha256": "37ef2c53778f8d91f87f736f18a63409d77d11d51dcf37cd0659ba6ef5ab6a80"
+  },
+  {
+    "path": "gui-create.txt",
+    "bytes": 502,
+    "sha256": "28f9037ffb017bae0618b2dc94a99c7af659b11be0448a5441f0a4404468429a"
+  },
+  {
+    "path": "gui-custom-play.txt",
+    "bytes": 423,
+    "sha256": "f01634f1321e443e5a589c164648630185cecebe6726c4bc7fe49cf80f25e004"
+  },
+  {
+    "path": "gui-diagnostic-fail.txt",
+    "bytes": 436,
+    "sha256": "4866f9c6be7225cda06af81090e0158581e6880d850f1c09649e3fe580701b39"
+  },
+  {
+    "path": "gui-header.txt",
+    "bytes": 419,
+    "sha256": "2b93cdf8631dc3eb7822316b4158b77206ab804d7a191bff821cdb82c4d3af56"
+  },
+  {
+    "path": "gui-main-build.txt",
+    "bytes": 430,
+    "sha256": "7fab0b51efb9a9f1f88bdb2606b33042cc8dcbd9a2c06a80011c7cf6bd186c71"
+  },
+  {
+    "path": "gui-recover-debug-export-corrected.txt",
+    "bytes": 620,
+    "sha256": "0153d73fffe8a1bdb7096b75a49f7c58358a2c08bc6153d74a2d606f8204ac89"
+  },
+  {
+    "path": "gui-recover-debug-export.txt",
+    "bytes": 499,
+    "sha256": "03aaacd501882512f6f3f6cbe0d1f11835743f40e4b21dfe82484fa7b2329aab"
+  },
+  {
+    "path": "gui-systems.txt",
+    "bytes": 424,
+    "sha256": "49d7c36e85dfdd3473a3e9e88ca15a4cbc194139357b42f48a6dcf3417d28415"
+  },
+  {
+    "path": "lantern-relay-author-project.zip",
+    "bytes": 14837,
+    "sha256": "a179cf683ddd0f7ad5ab94f54b7398ac401505017d062bf8ec7cd16146e8200f"
+  },
+  {
+    "path": "lantern-relay-gba.zip",
+    "bytes": 228395,
+    "sha256": "39bfd6bec2323b194b12afe2adbf542c6e2a3d4b72152f714eb666475c752e71"
+  },
+  {
+    "path": "lantern-relay-linux.zip",
+    "bytes": 781524,
+    "sha256": "413c6277a1840682a45ad6b0ab5113071de146475d125011421e557cebf58952"
+  },
+  {
+    "path": "live-continue/runtime-level.png",
+    "bytes": 1923,
+    "sha256": "3caa61c24add8219f7ecc0ce15c388bd40a22b420642f58d7199477291d52343"
+  },
+  {
+    "path": "live-continue/runtime-title.png",
+    "bytes": 1080,
+    "sha256": "39d6b7b2b8416f19247f71d84d68fa8a4dd9c61928fbe9f24f1b4e728522d129"
+  },
+  {
+    "path": "live-continue/standalone-runtime.txt",
+    "bytes": 327,
+    "sha256": "bab0a5db52756a547d299a96d640abb51f1d7ff9e3178f29af0662b375a5d13c"
+  },
+  {
+    "path": "live-continue-input.txt",
+    "bytes": 132,
+    "sha256": "bc0121e2077a895265ba34cc71d3502e23b768f2028672150d7aad7c07f289f7"
+  },
+  {
+    "path": "live-new/runtime-level.png",
+    "bytes": 1999,
+    "sha256": "58ea7bdbf6a39f858163b515472cd595dc30e6df2e6a74d5c42ac019e2bcd9dc"
+  },
+  {
+    "path": "live-new/runtime-movement.png",
+    "bytes": 1999,
+    "sha256": "58ea7bdbf6a39f858163b515472cd595dc30e6df2e6a74d5c42ac019e2bcd9dc"
+  },
+  {
+    "path": "live-new/runtime-pause.png",
+    "bytes": 1999,
+    "sha256": "58ea7bdbf6a39f858163b515472cd595dc30e6df2e6a74d5c42ac019e2bcd9dc"
+  },
+  {
+    "path": "live-new/runtime-save-selected.png",
+    "bytes": 1999,
+    "sha256": "58ea7bdbf6a39f858163b515472cd595dc30e6df2e6a74d5c42ac019e2bcd9dc"
+  },
+  {
+    "path": "live-new/runtime-saved-title.png",
+    "bytes": 1999,
+    "sha256": "58ea7bdbf6a39f858163b515472cd595dc30e6df2e6a74d5c42ac019e2bcd9dc"
+  },
+  {
+    "path": "live-new/runtime-title.png",
+    "bytes": 1080,
+    "sha256": "39d6b7b2b8416f19247f71d84d68fa8a4dd9c61928fbe9f24f1b4e728522d129"
+  },
+  {
+    "path": "live-new/standalone-runtime.txt",
+    "bytes": 326,
+    "sha256": "a6415e9e8a3a92f290e8fd8af6763cb3192a2e3be625c45acba1066c1c948e86"
+  },
+  {
+    "path": "live-new-input.txt",
+    "bytes": 257,
+    "sha256": "963d19dd5e676445a51a93ca72017f70af919c3af8db549ac138f5eb7087b36e"
+  },
+  {
+    "path": "main.cpp",
+    "bytes": 14081,
+    "sha256": "b1e4eba154b833da98054624dd06ae4db624ebf5f292477fad9bb15ef59a0ad7"
+  },
+  {
+    "path": "mgba-fixed-font.txt",
+    "bytes": 780,
+    "sha256": "6441004c163d77e26e9ebcca245132e21059c3550c37d6649e927f5b7889cf43"
+  },
+  {
+    "path": "paste_source.py",
+    "bytes": 891,
+    "sha256": "09c7e7b701096896e2b504313e0007a853003366670a688e9f1a622313caf534"
+  },
+  {
+    "path": "play-custom.gui",
+    "bytes": 183,
+    "sha256": "1c8e4173fc12e3e591601b977944f3d918b48bad9f1a9512e5281149cdd94110"
+  },
+  {
+    "path": "psp-bake.txt",
+    "bytes": 5147,
+    "sha256": "60a4b25d1e2e54f771c22974816c21383a24611c8e81f82fd358b480c05f52c7"
+  },
+  {
+    "path": "psp-profile.txt",
+    "bytes": 73,
+    "sha256": "036d07c93b79faf6716634885888acc1a4b6cb19ed5446a8beadf88126d751b4"
+  },
+  {
+    "path": "relay_desktop_probe.py",
+    "bytes": 5391,
+    "sha256": "c90b086763efc0e2df25a6040e8fba6436b2f704fa3a45faa0caaeeffb5fe6cd"
+  },
+  {
+    "path": "relay_mgba_probe.py",
+    "bytes": 3643,
+    "sha256": "1acc94e0098d9a043a404ff67dcef2ff4c02ef7c1c8c728836017a074c3a337b"
+  },
+  {
+    "path": "replace-main.gui",
+    "bytes": 200,
+    "sha256": "92f090572382f457bd1c22c8010936108bb01952ac5127346b437fb21febfd07"
+  },
+  {
+    "path": "report-manifest.json",
+    "bytes": 1055,
+    "sha256": "a93f591d0bf7e727f0d7c7f98f07cade8f2fd7244655fe15aa4f9a9d9a7f8f26"
+  },
+  {
+    "path": "source-integrity.txt",
+    "bytes": 627,
+    "sha256": "012b0cf801f9179b4b45ba4a4d45867371eff62ff8b539afbb093e4a6b4f7c8f"
+  },
+  {
+    "path": "source-syntax.txt",
+    "bytes": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "path": "verification.json",
+    "bytes": 383,
+    "sha256": "b2248ff990d0d9a56beb8295b3b1772037602cf9f48f780fcf6024d63afa18a3"
+  }
+]

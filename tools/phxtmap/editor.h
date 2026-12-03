@@ -11,6 +11,8 @@
 #include "tiled.h"   // tools/phxpack — the one Tiled importer (+ kTileFlag* via bundle.h)
 #include "json.h"    // tools/phxpack — for the tileset "image" the importer does not keep
 
+#include "../common/author_save.h"
+
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
@@ -494,14 +496,10 @@ public:
         return j;
     }
 
-    bool save_file(const std::string& path) {
-        const std::string j = save_tmj();
-        FILE* f = std::fopen(path.c_str(), "wb");
-        if (!f) return false;
-        const bool ok = std::fwrite(j.data(), 1, j.size(), f) == j.size();
-        std::fclose(f);
-        if (ok) dirty = false;
-        return ok;
+    bool save_file(const std::string& path, std::string* err = nullptr) {
+        if (!save_author_text(path, save_tmj(), err)) return false;
+        dirty = false;
+        return true;
     }
 
     bool dirty = false;   // unsaved edits (shown in the GUI title bar)

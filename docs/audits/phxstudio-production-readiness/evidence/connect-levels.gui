@@ -1,0 +1,37 @@
+wait 8
+key ctrl+p
+type flow.json
+wait 3
+key enter
+wait 3
+click 210 90
+key ctrl+d
+wait 2
+click 850 72
+key ctrl+a
+type level2
+key tab
+click 850 104
+key ctrl+a
+type cavern
+key tab
+click 850 120
+key ctrl+a
+type THE LANTERN CAVERN
+key tab
+key ctrl+s
+wait 3
+shot /tmp/phx-audit-flow-two-levels.ppm
+key ctrl+p
+type hero.sprdef
+wait 3
+key enter
+wait 3
+shot /tmp/phx-audit-sprite.ppm
+key ctrl+p
+type dialogue.dlg
+wait 3
+key enter
+wait 3
+shot /tmp/phx-audit-dialogue.ppm
+quit

@@ -113,7 +113,7 @@ def main():
             def walk_error(e):
                 fail(e.filename, "Asset directory", str(e))
             for dirpath, dirnames, names in os.walk(root, onerror=walk_error):
-                dirnames.sort()
+                dirnames[:] = sorted(d for d in dirnames if not d.startswith(".phx-save-"))
                 for d in dirnames:
                     if os.path.islink(os.path.join(dirpath, d)):
                         fail(os.path.join(dirpath, d), "Asset directory", "symlink directories are not traversed; declare the real directory")

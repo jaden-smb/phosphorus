@@ -1,0 +1,53 @@
+wait 8
+key ctrl+p
+type prefabs.json
+wait 3
+key enter
+wait 3
+click 210 90
+key ctrl+d
+click 850 72
+key ctrl+a
+type checkpoint
+key tab
+click 850 88
+key ctrl+a
+type sign
+key tab
+click 750 309
+click 750 331
+key ctrl+s
+wait 3
+shot /tmp/phx-audit-checkpoint-prefab.ppm
+key ctrl+p
+type cavern.tmj
+wait 3
+key enter
+wait 3
+key t
+click 365 610
+click 840 176
+key ctrl+a
+type checkpoint
+key tab
+key ctrl+s
+key ctrl+p
+type jump.sfx
+wait 3
+key enter
+wait 3
+click 895 72
+key ctrl+a
+type 360
+key enter
+key ctrl+s
+click 190 41
+wait 15
+shot /tmp/phx-audit-sfx-custom.ppm
+key ctrl+p
+type theme.song
+wait 3
+key enter
+wait 3
+shot /tmp/phx-audit-song.ppm
+quit

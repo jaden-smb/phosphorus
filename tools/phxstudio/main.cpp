@@ -44,7 +44,7 @@
 #include "workspace.h"
 #include "budget.h"       // the Budget view's model
 #include "settings.h"     // File > Settings (the Studio's own)
-#include "../phxentity/editor.h"
+#include "prefab_types.h"
 
 #include <algorithm>
 #include <cmath>
@@ -3149,25 +3149,10 @@ void StudioHost::open_tile(const std::string& path_abs, int index, int tw, int t
     s->ws.open_tile(*this, path_abs, index, tw, th);
 }
 std::vector<std::string> StudioHost::prefab_types() {
-    // Every phxbin table's NAME column (a str 'type'/'name' field): the shared prefab vocabulary.
     if (s->prefab_dirty) {
         s->prefab_dirty = false;
-        s->prefab_cache.clear();
-        for (const std::string& rel : s->ws.all_files()) {
-            if (lower_ext(rel) != ".json" || rel.compare(0, 6, "build/") == 0) continue;
-            const std::string abs = join_path(s->root, rel);
-            const std::string head = read_head(abs, 4096);
-            if (kind_for(rel, head) != FileKind::Table) continue;
-            std::string text;
-            if (!read_text(abs, text)) continue;
-            phxtool::BinDoc d;
-            if (!phxtool::BinDoc::load(text, d)) continue;
-            // only prefab tables (a `type` column, what the level loader matches spawns by): a
-            // flow table's `name`s or a dialogue table's lines are not placeable
-            const size_t nf = d.name_field();
-            if (nf >= d.fields.size() || d.fields[nf].name != "type") continue;
-            for (const std::string& n : d.name_column()) s->prefab_cache.push_back(n);
-        }
+        s->prefab_cache = list_prefab_types(s->ws.tree, s->ws.all_files(),
+                                          [this](const std::string& path) { return access(path) != Access::None; });
     }
     return s->prefab_cache;
 }

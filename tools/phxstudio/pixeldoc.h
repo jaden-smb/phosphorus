@@ -522,14 +522,9 @@ public:
         return o;
     }
     bool save(const std::string& path, std::string* err = nullptr) {
-        const std::string t = save_text();
-        FILE* f = std::fopen(path.c_str(), "wb");
-        if (!f) { if (err) *err = "cannot write " + path; return false; }
-        const bool ok = std::fwrite(t.data(), 1, t.size(), f) == t.size();
-        std::fclose(f);
-        if (ok) dirty = false;
-        else if (err) *err = "short write to " + path;
-        return ok;
+        if (!phxtool::save_author_text(path, save_text(), err)) return false;
+        dirty = false;
+        return true;
     }
 
     // The sheet's path on disk, resolved the way the bake resolves it (a bare name sits next to

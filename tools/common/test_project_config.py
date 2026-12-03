@@ -11,6 +11,11 @@ project = Path(sys.argv[1]).resolve()
 tool = str(Path(sys.argv[2]).resolve())
 meta = load_project(str(project), tool)
 assert meta["id"] == "project_check" and meta["build"] == "generic"
+assert meta["name"] == 'Project "Check"\\'
+assert f"Phosphorus boot: '{meta['name']}'" in (project / "build/run-desktop/run.log").read_text()
+flow = json.loads((project / "assets/flow.json").read_text())
+assert flow["records"][0]["text"].split("|", 1)[0] == meta["name"]
+print("project configuration: quoted title baked, built and preserved at boot")
 # Moving gameplay out of src must affect actual compilation. A second declared root
 # supplies a required symbol; unrelated src/tools and generated subtrees must be ignored.
 main = project / "src/main.cpp"

@@ -70,7 +70,7 @@ public:
     int icon() const override { return kIconFileTable; }
     bool dirty() const override { return doc.dirty; }
     bool save(Host& h, std::string* err) override {
-        if (!doc.save_file(path)) { if (err) *err = "cannot write " + path; return false; }
+        if (!doc.save_file(path, err)) return false;
         disk_stamp = file_stamp(path);
         h.file_saved(path);
         return true;
@@ -435,7 +435,7 @@ private:
                 const bool on = phxstudio::record_has_component(doc, size_t(row_), c.name);
                 const Rect tr{ cb.x, y, cb.w, 11 };
                 if (g.button(Rect{ tr.x, tr.y, 11, 10 }, on ? "x" : "", Btn{ on, true, false, 0,
-                             on ? "Remove it from this prefab (its columns stay)" : "Add it: its fields get columns, at the C++ defaults" })) {
+                             on ? "Remove it from this prefab (its values stay)" : "Add it: use C++ defaults for new values" })) {
                     doc.push_undo();
                     if (!phxstudio::set_record_component(doc, size_t(row_), c, !on)) doc.drop_undo();
                 }
@@ -448,7 +448,7 @@ private:
                     const std::string colname = phxstudio::comp_column(c.name, f.name);
                     size_t fi = doc.fields.size();
                     for (size_t q = 0; q < doc.fields.size(); ++q) if (doc.fields[q].name == colname) fi = q;
-                    const std::string val = fi < doc.fields.size() ? doc.cell_text(size_t(row_), fi) : "-";
+                    const std::string val = doc.has_cell(size_t(row_), fi) ? doc.cell_text(size_t(row_), fi) : "-";
                     g.text(tr.x + 15, y + 1, f.name + " = " + val, g.th.faint, kSubText, cb.w - 15);
                     if (fi < doc.fields.size() && g.clicked(Rect{ tr.x, y, cb.w, 11 })) col_ = int(fi);
                     y += 11;

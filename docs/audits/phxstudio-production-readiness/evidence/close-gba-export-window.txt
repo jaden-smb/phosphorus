@@ -1,0 +1,2 @@
+Exact-title test window: 'Phosphorus Adventure - Phosphorus Studio', XID=0x600037
+Sent normal window-close request to the exact-title audit window

@@ -1,0 +1,4 @@
+before: old_enemy has Patrol, no authored speed/range; runtime keeps defaults 30/32
+after: Patrol_speed old_enemy=0.0 new_enemy=3e+01
+after: Patrol_range old_enemy=0 new_enemy=32
+Level::attach_components now finds these columns for both records and applies the zeroes to old_enemy.

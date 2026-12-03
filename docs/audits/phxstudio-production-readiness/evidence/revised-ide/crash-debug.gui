@@ -1,0 +1,26 @@
+wait 8
+key ctrl+p
+type src/diagnostic.cpp
+wait 3
+key enter
+wait 3
+key ctrl+a
+key ctrl+v
+key ctrl+s
+key ctrl+3
+click 245 103
+wait 600
+shot /tmp/phx-ide-debug-crash.ppm
+key ctrl+p
+type src/diagnostic.cpp
+wait 3
+key enter
+wait 3
+key ctrl+a
+type // deliberate compiler and crash probes resolved
+key ctrl+s
+key ctrl+3
+click 245 132
+wait 2100
+shot /tmp/phx-ide-export-gba.ppm
+quit

@@ -13,6 +13,8 @@
 #ifndef PHX_TOOLS_PNG_WRITE_H
 #define PHX_TOOLS_PNG_WRITE_H
 
+#include "author_save.h"
+
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
@@ -234,12 +236,7 @@ inline std::vector<uint8_t> png_encode(const uint32_t* px, int w, int h) {
 inline bool png_write_file(const std::string& path, const uint32_t* px, int w, int h, std::string* err = nullptr) {
     const std::vector<uint8_t> bytes = png_encode(px, w, h);
     if (bytes.empty()) { if (err) *err = "empty image"; return false; }
-    FILE* f = std::fopen(path.c_str(), "wb");
-    if (!f) { if (err) *err = "cannot write " + path; return false; }
-    const bool ok = std::fwrite(bytes.data(), 1, bytes.size(), f) == bytes.size();
-    std::fclose(f);
-    if (!ok && err) *err = "short write to " + path;
-    return ok;
+    return save_author_file(path, bytes.data(), bytes.size(), err);
 }
 
 } // namespace phxtool

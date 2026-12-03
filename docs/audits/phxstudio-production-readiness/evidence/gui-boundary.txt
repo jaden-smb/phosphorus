@@ -1,0 +1,7 @@
+[phx.sdl] init 'Phosphorus Studio' 640x360 SW (window 640x360, vsync=1)
+[phx.sdl][INFO ] Phosphorus boot: 'Phosphorus Studio'  ram=262144KB  sim=60Hz  ents=65536
+phxstudio: project 'Boundary' (/tmp/phx-production-audit/diagnostic-boundary) — 11 launches, 1 bundles
+phxstudio: wrote /tmp/phx-audit-boundary-schema.ppm
+phxstudio: phx-audit-outside-schema.json is outside this project - the Studio only opens the project's own files
+phxstudio: wrote /tmp/phx-audit-boundary-open.ppm
+[phx.sdl][INFO ] Phosphorus shutdown after 25 frames

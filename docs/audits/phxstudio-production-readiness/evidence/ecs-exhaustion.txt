@@ -1,0 +1,2 @@
+World created successfully; used=1544, capacity=8192; adding 32 x 1024-byte component store
+engine/ecs/include/phx/ecs/world.h:50:9: runtime error: store to null pointer of type 'struct LargeComponent'

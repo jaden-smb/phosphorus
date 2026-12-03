@@ -1,0 +1,21 @@
+wait 8
+key ctrl+3
+click 45 73
+wait 180
+click 580 213
+wait 5
+shot /tmp/phx-ide-error-navigation-correct.ppm
+key ctrl+a
+type // deliberate compiler probe resolved
+key ctrl+s
+key ctrl+3
+click 45 73
+wait 240
+shot /tmp/phx-ide-build-recovered-correct.ppm
+click 245 103
+wait 480
+shot /tmp/phx-ide-debug-correct.ppm
+click 245 73
+wait 1500
+shot /tmp/phx-ide-export-pc-correct.ppm
+quit

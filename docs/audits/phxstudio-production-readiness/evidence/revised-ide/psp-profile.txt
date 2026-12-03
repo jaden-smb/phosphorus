@@ -1,0 +1,1 @@
+  ok   lantern_relay: 180 frames on the psp profile (pc, soft, .t1.phxp)

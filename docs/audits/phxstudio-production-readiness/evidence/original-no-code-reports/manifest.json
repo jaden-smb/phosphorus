@@ -1,0 +1,30 @@
+[
+  {
+    "file": "01-executive-summary.md",
+    "sha256": "88255fde7fbe106a31c32bf2795d7225018cfea20997a8887606a9e9368be8b3"
+  },
+  {
+    "file": "02-engine-architecture-audit.md",
+    "sha256": "70e611313f8e1391ec342ca5b00ffb4d25d5d12019b46c69a305963100273b9f"
+  },
+  {
+    "file": "03-studio-feature-matrix.md",
+    "sha256": "d8fd58a959348e3f25300ed694efa5cdfc0df63293daa28068545c95b26ad897"
+  },
+  {
+    "file": "04-end-to-end-game-test.md",
+    "sha256": "81f25e130a1a5e3368e06b8e86ca7376eb58698dadecf7d55c01f57485305544"
+  },
+  {
+    "file": "05-gap-analysis.md",
+    "sha256": "7e75f3bdbeaea3a0c4581d14814915eb83d56393dc8c0867e6a49a1f448f3ba3"
+  },
+  {
+    "file": "06-implementation-roadmap.md",
+    "sha256": "8b9ec2fe1314fd3ba8fc5cd82f80ed4e8c1c961834bdac5689f4701265e88ada"
+  },
+  {
+    "file": "07-final-verdict.md",
+    "sha256": "50d523d9656301d535e83a2e0cf8e6f9d16656b3cdbad54dea4e046b69471e62"
+  }
+]

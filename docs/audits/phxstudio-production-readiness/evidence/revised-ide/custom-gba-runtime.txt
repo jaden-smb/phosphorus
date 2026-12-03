@@ -1,0 +1,24 @@
+[phx.null] init 'Lantern Relay' 240x160 (headless, software framebuffer)
+[phx.null][INFO ] Phosphorus boot: 'Lantern Relay'  ram=310KB  sim=60Hz  ents=128
+[phx.null][INFO ] level: 30x20 tiles, 2 layer(s), 7 entities (5 prefab types)
+[phx.null][INFO ] RELAY_AUDIT ok: GUI-reflected scalar/int/bool/hash values reach runtime
+[phx.null][INFO ] RELAY_AUDIT ok: GUI attaches project-defined enemy component
+[phx.null][INFO ] RELAY_AUDIT ok: project-owned controller, input and physics execute
+[phx.null][INFO ] RELAY_AUDIT ok: project-owned ECS enemy system executes
+[phx.null][INFO ] RELAY_AUDIT ok: custom pause stops physics
+[phx.null][INFO ] RELAY_AUDIT ok: custom collectible contacts update game state
+[phx.null][INFO ] RELAY_AUDIT ok: custom coin-gated victory condition
+[phx.null][INFO ] level: 30x20 tiles, 2 layer(s), 7 entities (5 prefab types)
+[phx.null][INFO ] RELAY_AUDIT ok: custom health and lose condition
+[phx.null][INFO ] level: 30x20 tiles, 2 layer(s), 7 entities (5 prefab types)
+[phx.null][INFO ] relay save: OK coins=1 hp=3
+[phx.null][INFO ] RELAY_AUDIT ok: public save seam writes project-owned versioned data
+[phx.null][INFO ] level: 30x20 tiles, 2 layer(s), 7 entities (5 prefab types)
+[phx.null][INFO ] relay continue: coins=1 hp=3
+[phx.null][INFO ] RELAY_AUDIT ok: public load seam restores progress
+[phx.null][INFO ] RELAY_AUDIT ok: public dialogue runner integrates with custom game
+[phx.null][INFO ] RELAY_AUDIT ok: public runtime input remapping
+[phx.null][INFO ] RELAY_AUDIT ok: public audio queue receives custom gameplay events
+[phx.null][INFO ] RELAY_AUDIT PASS checks=13 failures=0
+[phx.null][INFO ] Phosphorus shutdown after 55 frames
+[project] audio: 9 sound(s) queued, headless peak 17189

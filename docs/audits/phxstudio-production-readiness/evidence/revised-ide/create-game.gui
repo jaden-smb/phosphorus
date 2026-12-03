@@ -1,0 +1,13 @@
+wait 8
+click 300 250
+wait 4
+type Lantern Relay
+key tab
+click 450 475
+key ctrl+a
+type /tmp/phx-ide-audit
+key tab
+click 315 548
+wait 8
+shot /tmp/phx-ide-created.ppm
+quit

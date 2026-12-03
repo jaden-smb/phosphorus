@@ -1,0 +1,10 @@
+[phx.sdl] init 'Phosphorus Studio' 640x360 SW (window 640x360, vsync=1)
+[phx.sdl][INFO ] Phosphorus boot: 'Phosphorus Studio'  ram=262144KB  sim=60Hz  ents=65536
+phxstudio: project 'Lantern Relay' (/tmp/phx-ide-audit/lantern_relay) — 11 launches, 1 bundles
+phxstudio: wrote /tmp/phx-ide-error-navigation-correct.ppm
+phxstudio: saved src/diagnostic.cpp
+phxstudio: wrote /tmp/phx-ide-build-recovered-correct.ppm
+phxstudio: wrote /tmp/phx-ide-debug-correct.ppm
+phxstudio: diagnostic.cpp changed on disk - reloaded
+phxstudio: wrote /tmp/phx-ide-export-pc-correct.ppm
+[phx.sdl][INFO ] Phosphorus shutdown after 2433 frames

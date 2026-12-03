@@ -1,0 +1,20 @@
+wait 8
+click 450 250
+wait 3
+type /tmp/phx-production-audit/phosphorus_adventure
+key enter
+wait 5
+key ctrl+p
+type cavern.tmj
+wait 3
+key enter
+wait 3
+shot /tmp/phx-audit-reopened.ppm
+key ctrl+4
+wait 3
+shot /tmp/phx-audit-budget-view.ppm
+key ctrl+3
+click 245 73
+wait 9000
+shot /tmp/phx-audit-final-export.ppm
+quit

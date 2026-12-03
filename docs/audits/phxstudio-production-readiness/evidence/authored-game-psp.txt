@@ -1,0 +1,10 @@
+[phx.null] init 'Phosphorus Adventure' 240x160 (headless, software framebuffer)
+[phx.null][INFO ] Phosphorus boot: 'Phosphorus Adventure'  ram=4096KB  sim=60Hz  ents=1024
+[phx.null][INFO ] level: 30x20 tiles, 2 layer(s), 7 entities (6 prefab types)
+[phx.null][INFO ] level: 32x20 tiles, 1 layer(s), 6 entities (6 prefab types)
+[phx.null][INFO ] level: 30x20 tiles, 2 layer(s), 7 entities (6 prefab types)
+[phx.null][INFO ] level: 32x20 tiles, 1 layer(s), 6 entities (6 prefab types)
+[phx.null][INFO ] level: 30x20 tiles, 2 layer(s), 7 entities (6 prefab types)
+[phx.null][INFO ] level: 32x20 tiles, 1 layer(s), 6 entities (6 prefab types)
+[phx.null][INFO ] Phosphorus shutdown after 1800 frames
+[project] audio: 30 sound(s) queued, headless peak 20286

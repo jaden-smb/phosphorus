@@ -1,0 +1,12 @@
+mGBA process: 53236 owned X11 windows: [10485761, 8388623, 8388614, 8388627, 8388629]
+Window: mgba-qt
+import: missing an image filename `/home/jaden/Documents/projects/phosphorus/docs/audits/phxstudio-production-readiness/evidence/gba-runtime/boot-0.png' @ error/import.c/ImportImageCommand/1291.
+Closed only the probe-created mGBA process
+Traceback (most recent call last):
+  File "/home/jaden/Documents/projects/phosphorus/docs/audits/phxstudio-production-readiness/evidence/mgba_probe.py", line 43, in <module>
+    subprocess.run(['import','-window',hex(w),str(out/f'boot-{i}.png')],check=True)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/subprocess.py", line 578, in run
+    raise CalledProcessError(retcode, process.args,
+                             output=stdout, stderr=stderr)
+subprocess.CalledProcessError: Command '['import', '-window', '0xa00001', '/home/jaden/Documents/projects/phosphorus/docs/audits/phxstudio-production-readiness/evidence/gba-runtime/boot-0.png']' returned non-zero exit status 1.

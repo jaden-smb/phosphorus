@@ -1,0 +1,7 @@
+[phx.sdl] init 'Phosphorus Studio' 640x360 SW (window 640x360, vsync=1)
+[phx.sdl][INFO ] Phosphorus boot: 'Phosphorus Studio'  ram=262144KB  sim=60Hz  ents=65536
+phxstudio: project 'Lantern Relay' (/tmp/phx-ide-audit/lantern_relay) — 11 launches, 1 bundles
+phxstudio: created src/gameplay.h
+phxstudio: saved src/gameplay.h
+phxstudio: wrote /tmp/phx-ide-header.ppm
+[phx.sdl][INFO ] Phosphorus shutdown after 28 frames

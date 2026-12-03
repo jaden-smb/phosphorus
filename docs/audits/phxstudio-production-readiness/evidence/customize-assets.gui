@@ -1,0 +1,56 @@
+wait 8
+key ctrl+p
+type cavern.tmj
+wait 3
+key enter
+wait 3
+click 860 40
+click 790 106
+click 840 165
+key ctrl+a
+type slime
+key tab
+click 790 118
+click 840 165
+key ctrl+a
+type sign
+key tab
+key ctrl+s
+key ctrl+p
+type hero.sprdef
+wait 3
+key enter
+wait 3
+click 825 70
+key ctrl+a
+type 20B8E0
+key enter
+key b
+drag 250 487 269 487 5
+drag 330 487 349 487 5
+drag 410 487 429 487 5
+drag 490 487 509 487 5
+key ctrl+s
+click 815 40
+wait 3
+shot /tmp/phx-audit-sprite-custom.ppm
+key ctrl+p
+type dialogue.dlg
+wait 3
+key enter
+wait 3
+click 500 61
+key ctrl+a
+type Welcome to Lantern Cavern. Find both doors!
+key tab
+key ctrl+s
+click 780 54
+wait 20
+shot /tmp/phx-audit-dialogue-custom.ppm
+key ctrl+p
+type jump.sfx
+wait 3
+key enter
+wait 3
+shot /tmp/phx-audit-sfx.ppm
+quit

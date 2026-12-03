@@ -1,0 +1,17 @@
+wait 8
+click 385 361
+wait 4
+click 450 438
+key ctrl+a
+type cavern
+key tab
+click 450 455
+key ctrl+a
+type assets
+key tab
+click 450 507
+click 450 605
+click 520 568
+wait 6
+shot /tmp/phx-audit-cavern-blank.ppm
+quit

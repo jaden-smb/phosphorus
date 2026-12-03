@@ -1,0 +1,5 @@
+[phx.sdl] init 'Phosphorus Studio' 640x360 SW (window 1280x720, vsync=1)
+[phx.sdl][INFO ] Phosphorus boot: 'Phosphorus Studio'  ram=262144KB  sim=60Hz  ents=65536
+phxstudio: no project open — pick one (or --project DIR; --engine-dev for the engine)
+phxstudio: wrote /tmp/phx-audit-new-dialog-actual.ppm
+[phx.sdl][INFO ] Phosphorus shutdown after 17 frames

@@ -1,0 +1,1 @@
+  ok   lantern_relay: 180 frames on the desktop profile (pc, soft, .phxp)

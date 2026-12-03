@@ -1,0 +1,10 @@
+[phx.sdl] init 'Phosphorus Studio' 640x360 SW (window 640x360, vsync=1)
+[phx.sdl][INFO ] Phosphorus boot: 'Phosphorus Studio'  ram=262144KB  sim=60Hz  ents=65536
+phxstudio: project 'Phosphorus Adventure' (/tmp/phx-production-audit/phosphorus_adventure) — 11 launches, 1 bundles
+phxstudio: saved assets/cavern.tmj
+phxstudio: saved assets/hero.sprdef
+phxstudio: wrote /tmp/phx-audit-sprite-custom.ppm
+phxstudio: saved assets/dialogue.dlg
+phxstudio: wrote /tmp/phx-audit-dialogue-custom.ppm
+phxstudio: wrote /tmp/phx-audit-sfx.ppm
+[phx.sdl][INFO ] Phosphorus shutdown after 133 frames

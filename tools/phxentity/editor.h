@@ -8,11 +8,13 @@
 // the name to match baked spawn types, and the map editor reads the same table as its placeable-
 // entity vocabulary (name_column()). Every value the model accepts is one the baked struct can
 // hold: integers clamp to their type's range, strings clip to their capacity, identifiers are
-// validated. Bounded snapshot undo. Host-only (STL fine).
+// validated. Unset cells are omitted from author JSON, distinct from an explicit zero or "".
+// Bounded snapshot undo. Host-only (STL fine).
 #ifndef PHX_TOOLS_PHXENTITY_EDITOR_H
 #define PHX_TOOLS_PHXENTITY_EDITOR_H
 
 #include "json.h"   // tools/phxpack — the one JSON parser
+#include "../common/author_save.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -73,6 +75,7 @@ public:
         if (field_specs.empty()) return fail("a table needs at least one field");
         out.struct_name = sname;
         out.fields.clear(); out.records.clear(); out.str_cells.clear(); out.flt_cells.clear();
+        out.present_.clear();
         for (const std::string& fs : field_specs) {
             const size_t c = fs.find(':');
             if (c == std::string::npos || c == 0)
@@ -102,13 +105,16 @@ public:
         for (const JsonValue& f : fs->arr)
             out.fields.push_back(Field{ f.str_at("name"), f.str_at("type") });
         out.records.clear(); out.str_cells.clear(); out.flt_cells.clear();
+        out.present_.clear();
         if (const JsonValue* rs = root.find("records"); rs && rs->is_arr())
             for (const JsonValue& r : rs->arr) {
                 std::vector<int64_t> rec(out.fields.size(), 0);
                 std::vector<std::string> srec(out.fields.size());
                 std::vector<double> frec(out.fields.size(), 0.0);
+                std::vector<bool> present(out.fields.size());
                 for (size_t i = 0; i < out.fields.size(); ++i)
                     if (const JsonValue* v = r.find(out.fields[i].name.c_str())) {
+                        present[i] = true;
                         if (str_type(out.fields[i].type))      srec[i] = v->as_str();
                         else if (flt_type(out.fields[i].type)) frec[i] = v->as_num();
                         else                                   rec[i] = int64_t(v->as_num());
@@ -116,6 +122,7 @@ public:
                 out.records.push_back(std::move(rec));
                 out.str_cells.push_back(std::move(srec));
                 out.flt_cells.push_back(std::move(frec));
+                out.present_.push_back(std::move(present));
             }
         out.undo_.clear(); out.redo_.clear();
         return true;
@@ -133,6 +140,7 @@ public:
     void step(size_t rec, size_t field, int64_t delta) {
         if (rec >= records.size() || field >= fields.size()) return;
         if (str_type(fields[field].type)) return;    // strings don't step
+        present_[rec][field] = true;
         if (flt_type(fields[field].type)) {
             flt_cells[rec][field] = double(float(flt_cells[rec][field] + double(delta)));
             dirty = true;
@@ -154,11 +162,15 @@ public:
     void set_str(size_t rec, size_t field, const std::string& v) {
         if (rec >= records.size() || field >= fields.size() || !str_type(fields[field].type)) return;
         str_cells[rec][field] = v.substr(0, str_capacity(fields[field].type));
+        present_[rec][field] = true;
         dirty = true;
+    }
+    bool has_cell(size_t rec, size_t field) const {
+        return rec < records.size() && field < fields.size() && present_[rec][field];
     }
     // Display text of any cell.
     std::string cell_text(size_t rec, size_t field) const {
-        if (rec >= records.size() || field >= fields.size()) return "";
+        if (!has_cell(rec, field)) return "";
         if (str_type(fields[field].type)) return str_cells[rec][field];
         if (flt_type(fields[field].type)) return fmt_float(flt_cells[rec][field]);
         return std::to_string(records[rec][field]);
@@ -182,20 +194,22 @@ public:
             int64_t lo, hi; type_range(t, lo, hi);
             records[rec][field] = std::max<int64_t>(lo, std::min<int64_t>(hi, v));
         }
+        present_[rec][field] = true;
         dirty = true;
         return true;
     }
 
     // ---- records ----
-    // New record: a clone of `from` (or zeros/empties when none exist / out of range).
+    // New record: a clone of `from` (or an unset row when none exist / out of range).
     void add_record(size_t from) {
         const bool clone = from < records.size();
         records.push_back(clone ? records[from] : std::vector<int64_t>(fields.size(), 0));
         str_cells.push_back(clone ? str_cells[from] : std::vector<std::string>(fields.size()));
         flt_cells.push_back(clone ? flt_cells[from] : std::vector<double>(fields.size(), 0.0));
+        present_.push_back(clone ? present_[from] : std::vector<bool>(fields.size()));
         dirty = true;
     }
-    // Insert a zeroed (or cloned) record AT index `at` (the rows below shift down).
+    // Insert an unset (or cloned) record AT index `at` (the rows below shift down).
     void insert_record(size_t at, bool clone_prev) {
         at = std::min(at, records.size());
         const bool clone = clone_prev && at > 0;
@@ -205,6 +219,7 @@ public:
         records.insert(records.begin() + long(at), r);
         str_cells.insert(str_cells.begin() + long(at), s);
         flt_cells.insert(flt_cells.begin() + long(at), f);
+        present_.insert(present_.begin() + long(at), clone ? present_[at - 1] : std::vector<bool>(fields.size()));
         dirty = true;
     }
     void remove_record(size_t rec) {
@@ -212,6 +227,7 @@ public:
         records.erase(records.begin() + long(rec));
         str_cells.erase(str_cells.begin() + long(rec));
         flt_cells.erase(flt_cells.begin() + long(rec));
+        present_.erase(present_.begin() + long(rec));
         dirty = true;
     }
     bool move_record(size_t rec, int dir) {
@@ -220,11 +236,12 @@ public:
         std::swap(records[rec], records[size_t(to)]);
         std::swap(str_cells[rec], str_cells[size_t(to)]);
         std::swap(flt_cells[rec], flt_cells[size_t(to)]);
+        std::swap(present_[rec], present_[size_t(to)]);
         dirty = true;
         return true;
     }
 
-    // ---- schema edits: grow/shrink every record with the field list (values default 0/"") ----
+    // ---- schema edits: grow/shrink every record with the field list (new cells are unset) ----
     bool add_field(const std::string& name, const std::string& type) {
         if (name.empty() || !schema_type(type)) return false;
         for (const Field& f : fields) if (f.name == name) return false;   // duplicate
@@ -232,6 +249,7 @@ public:
         for (auto& r : records) r.push_back(0);
         for (auto& s : str_cells) s.emplace_back();
         for (auto& f : flt_cells) f.push_back(0.0);
+        for (auto& p : present_) p.push_back(false);
         dirty = true;
         return true;
     }
@@ -241,6 +259,7 @@ public:
         for (auto& r : records) r.erase(r.begin() + long(field));
         for (auto& s : str_cells) s.erase(s.begin() + long(field));
         for (auto& f : flt_cells) f.erase(f.begin() + long(field));
+        for (auto& p : present_) p.erase(p.begin() + long(field));
         dirty = true;
         return true;
     }
@@ -259,6 +278,7 @@ public:
         for (auto& r : records) std::swap(r[field], r[size_t(to)]);
         for (auto& s : str_cells) std::swap(s[field], s[size_t(to)]);
         for (auto& f : flt_cells) std::swap(f[field], f[size_t(to)]);
+        for (auto& p : present_) std::iter_swap(p.begin() + long(field), p.begin() + to);
         dirty = true;
         return true;
     }
@@ -272,9 +292,7 @@ public:
         fields[field].type = type;
         for (size_t r = 0; r < records.size(); ++r) {
             records[r][field] = 0; str_cells[r][field].clear(); flt_cells[r][field] = 0.0;
-            if (!set_cell_text(r, field, texts[r]) && !str_type(type)) {
-                // e.g. "boss" -> u8: leave 0
-            }
+            if (has_cell(r, field)) set_cell_text(r, field, texts[r]);   // unparseable values stay zero
         }
         dirty = true;
         return true;
@@ -334,8 +352,11 @@ public:
         for (size_t r = 0; r < records.size(); ++r) {
             if (r) j += ",";
             j += "\n    {";
+            bool comma = false;
             for (size_t f = 0; f < fields.size(); ++f) {
-                if (f) j += ",";
+                if (!has_cell(r, f)) continue;
+                if (comma) j += ",";
+                comma = true;
                 j += "\"" + fields[f].name + "\":";
                 if (str_type(fields[f].type))      j += "\"" + jesc(str_cells[r][f]) + "\"";
                 else if (flt_type(fields[f].type)) j += fmt_float(flt_cells[r][f]);
@@ -347,14 +368,10 @@ public:
         return j;
     }
 
-    bool save_file(const std::string& path) {
-        const std::string j = save_json();
-        FILE* f = std::fopen(path.c_str(), "wb");
-        if (!f) return false;
-        const bool ok = std::fwrite(j.data(), 1, j.size(), f) == j.size();
-        std::fclose(f);
-        if (ok) dirty = false;
-        return ok;
+    bool save_file(const std::string& path, std::string* err = nullptr) {
+        if (!save_author_text(path, save_json(), err)) return false;
+        dirty = false;
+        return true;
     }
 
     // ---- undo/redo (bounded snapshots; the GUI pushes one per edit) ----
@@ -396,17 +413,20 @@ public:
     }
 
 private:
+    std::vector<std::vector<bool>> present_;   // parallel to the typed cell storage
     struct Snapshot {
         std::string struct_name;
         std::vector<Field> fields;
         std::vector<std::vector<int64_t>> records;
         std::vector<std::vector<std::string>> str_cells;
         std::vector<std::vector<double>> flt_cells;
+        std::vector<std::vector<bool>> present;
     };
     static constexpr size_t kMaxUndo = 128;
-    Snapshot snap() const { return Snapshot{ struct_name, fields, records, str_cells, flt_cells }; }
+    Snapshot snap() const { return Snapshot{ struct_name, fields, records, str_cells, flt_cells, present_ }; }
     void restore(const Snapshot& s) {
         struct_name = s.struct_name; fields = s.fields; records = s.records;
+        present_ = s.present;
         str_cells = s.str_cells; flt_cells = s.flt_cells;
     }
     std::vector<Snapshot> undo_, redo_;

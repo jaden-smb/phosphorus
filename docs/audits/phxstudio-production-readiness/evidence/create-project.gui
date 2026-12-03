@@ -1,0 +1,14 @@
+wait 8
+click 300 250
+wait 4
+type Phosphorus Adventure
+key tab
+click 450 475
+key ctrl+a
+type /tmp/phx-production-audit
+key tab
+shot /tmp/phx-audit-create-filled.ppm
+click 315 548
+wait 12
+shot /tmp/phx-audit-created.ppm
+quit

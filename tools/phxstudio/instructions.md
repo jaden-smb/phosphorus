@@ -468,8 +468,9 @@ shows the prefab vocabulary (the `type`/`name` column), duplicate names, and the
 - **How the Studio learns them.** Run > **Build** makes the game write its components to
   `build/components.json`, and this section lists them.
 - **Adding one to a prefab.** Tick a component to add it: its name goes into the record's
-  `components` column, and each field gets a typed column `Enemy_range`, … set to the C++ default.
-  Edit the values in the Record inspector.
+  `components` column. New field columns get C++ defaults on every prefab that uses the
+  component. Other prefabs' cells stay blank. Unticking and re-ticking keeps values you've
+  already set; edit them in the Record inspector.
 - **In the game.** The level attaches `Enemy` to every entity spawned from that prefab, filled
   from those columns. A placed spawn's property `Enemy_range` overrides the value for that one
   spawn. Code reads it with `world.get<Enemy>(entity)`.

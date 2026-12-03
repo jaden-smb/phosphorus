@@ -1,0 +1,37 @@
+[
+  {
+    "file": "01-executive-summary.md",
+    "bytes": 9899,
+    "sha256": "4fb7818e0c6eac56cd1e57f49731ce382bb1fa8a26f266120f394bfee34a2b42"
+  },
+  {
+    "file": "02-engine-architecture-audit.md",
+    "bytes": 20486,
+    "sha256": "7929cff4fc0cf3d806f5155946f840ea176d083b906ff753ee8a7fd59ef5f516"
+  },
+  {
+    "file": "03-studio-feature-matrix.md",
+    "bytes": 27471,
+    "sha256": "f35daf6881102c6a075c4d02d0dcef165eaddaacbb160a7b21e5f41fe346b4cc"
+  },
+  {
+    "file": "04-end-to-end-game-test.md",
+    "bytes": 30461,
+    "sha256": "4000c79a8217d13cacfa6e1268c8a82ee27c8c2fca888ddc3684fad23b6a2442"
+  },
+  {
+    "file": "05-gap-analysis.md",
+    "bytes": 31824,
+    "sha256": "b44b6efe79c31716e99141e784af9005eee1794de12a2b84bd0263ea643d3cb3"
+  },
+  {
+    "file": "06-implementation-roadmap.md",
+    "bytes": 18367,
+    "sha256": "9e387471ee40a08539996aa490e72068738f9fca4caf5b68d8a767164ce2d72b"
+  },
+  {
+    "file": "07-final-verdict.md",
+    "bytes": 7698,
+    "sha256": "27146f8d4d9a28ee2f9b17f9b23e44900f74e9b47bf32c8755486ee4d0eaa271"
+  }
+]

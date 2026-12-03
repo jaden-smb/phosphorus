@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace phxstudio {
@@ -82,14 +83,19 @@ inline size_t components_field(const phxtool::BinDoc& d) {
 inline bool record_has_component(const phxtool::BinDoc& d, size_t rec, const std::string& comp) {
     const size_t cf = components_field(d);
     if (cf == d.fields.size() || rec >= d.records.size()) return false;
-    for (const std::string& n : split_components(d.str_cell(rec, cf))) if (n == comp) return true;
+    const std::string& cell = d.str_cell(rec, cf);
+    for (size_t start = cell.find_first_not_of(" ,\t"); start != std::string::npos;) {
+        size_t end = cell.find_first_of(" ,\t", start);
+        if (end == std::string::npos) end = cell.size();
+        if (end - start == comp.size() && cell.compare(start, comp.size(), comp) == 0) return true;
+        start = cell.find_first_not_of(" ,\t", end);
+    }
     return false;
 }
 
-// Turn component `c` on or off for record `rec`: edits the `components` cell (adding the column,
-// str64, when the table has none) and, when turning it on, makes sure every field has its typed
-// column, setting this record's cell to the component's default. Off leaves the columns (other
-// records may use them). False when nothing changed.
+// Turn component `c` on or off for record `rec`. New columns get defaults on all records
+// using `c`; existing columns get defaults only in unset cells on the newly enabled record.
+// Turning off preserves the columns and authored values. False when nothing changed.
 inline bool set_record_component(phxtool::BinDoc& d, size_t rec, const CompSchema::Comp& c, bool on) {
     if (rec >= d.records.size() || record_has_component(d, rec, c.name) == on) return false;
     size_t cf = components_field(d);
@@ -104,18 +110,25 @@ inline bool set_record_component(phxtool::BinDoc& d, size_t rec, const CompSchem
     std::string cell;
     for (const std::string& n : names) cell += (cell.empty() ? "" : " ") + n;
     d.set_str(rec, cf, cell);
-    if (on)
-        for (const CompSchema::Field& f : c.fields) {
-            const std::string col = comp_column(c.name, f.name);
-            size_t fi = d.fields.size();
-            for (size_t k = 0; k < d.fields.size(); ++k) if (d.fields[k].name == col) fi = k;
-            if (fi == d.fields.size()) {
-                if (!d.add_field(col, comp_column_type(f.type))) continue;
-                fi = d.fields.size() - 1;
-            }
-            if (!d.field_is_str(fi)) d.set_cell_text(rec, fi, f.type == "scalar" ? phxtool::BinDoc::fmt_float(f.def)
-                                                                                 : std::to_string(int64_t(f.def)));
-        }
+    if (!on) return true;
+
+    std::vector<std::pair<size_t, std::string>> new_defaults;
+    for (const CompSchema::Field& f : c.fields) {
+        const std::string col = comp_column(c.name, f.name);
+        size_t fi = 0;
+        while (fi < d.fields.size() && d.fields[fi].name != col) ++fi;
+        const bool added = fi == d.fields.size();
+        if (added && !d.add_field(col, comp_column_type(f.type))) continue;
+        if (d.field_is_str(fi) || (!added && d.has_cell(rec, fi))) continue;
+        // Hash defaults have no author text in the schema; leave them unset.
+        std::string value = f.type == "scalar" ? phxtool::BinDoc::fmt_float(f.def) : std::to_string(int64_t(f.def));
+        if (added) new_defaults.emplace_back(fi, std::move(value));
+        else d.set_cell_text(rec, fi, value);
+    }
+    if (!new_defaults.empty())
+        for (size_t r = 0; r < d.records.size(); ++r)
+            if (record_has_component(d, r, c.name))
+                for (const auto& [fi, value] : new_defaults) d.set_cell_text(r, fi, value);
     return true;
 }
 
