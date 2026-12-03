@@ -1449,6 +1449,7 @@ project-check: $(PHXNEW) $(PHXSPRITE) $(PHXTILE) $(PHXSND) $(PHXBIN) $(PHXPACK)
 	@$(MAKE) -s --no-print-directory project-run PROJECT=$(PROJCHECK_DIR) PROFILE=gba BUNDLE=t0.phxp TIER=gba_sim GAME_RENDER=ppu
 	@$(MAKE) -s --no-print-directory project-run PROJECT=$(PROJCHECK_DIR) PROFILE=gba BUNDLE=t0.phxp TIER=gba_sim GAME_RENDER=ppu RELOAD_STRESS=1
 	@$(MAKE) -s --no-print-directory project-run PROJECT=$(PROJCHECK_DIR) PROFILE=psp BUNDLE=t1.phxp
+	@python3 tools/common/test_project_ecs_budget.py "$(PROJCHECK_DIR)/build/run-gba"
 	@$(MAKE) -s --no-print-directory project-schema PROJECT=$(PROJCHECK_DIR)
 	@echo "PROJECT PASS"
 

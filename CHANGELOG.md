@@ -23,6 +23,8 @@ All notable changes to Phosphorus are documented here. The format follows
   bounded resources. Texture handles are now opaque 32-bit values to reject stale PPU IDs.
   Level loading reports upload/cache exhaustion and supports eight retained map/tileset pairs.
 
+- ECS component arena exhaustion reports the component type and arena budget, then exits with an error in both debug and release builds.
+
 - GameFlow HUD formatting stays within its stack buffers for long labels and extreme counters.
   Labels truncate at the tail to preserve the complete number; lives subtraction uses wide math.
 

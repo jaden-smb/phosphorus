@@ -65,12 +65,7 @@ class SparseSet {
     C*        comps_;     // dense index   -> component     (packed, parallel to dense_)
     uint32_t  size_ = 0;
 public:
-    void init(ArenaAllocator& a, uint32_t max) {           // one-shot, boot-time
-        sparse_ = a.alloc_array<uint32_t>(max);
-        dense_  = a.alloc_array<Entity>(max);
-        comps_  = a.alloc_array<C>(max);
-        for (uint32_t i=0;i<max;i++) sparse_[i] = kTombstone;
-    }
+    bool init(ArenaAllocator& a, uint32_t max);          // false if the arrays don't fit
     C& add(Entity e, const C& v) {
         uint32_t i = index_of(e);
         sparse_[i] = size_; dense_[size_] = e; comps_[size_] = v;
@@ -91,6 +86,10 @@ public:
     uint32_t size() const { return size_; }
 };
 ```
+
+`World` allocates each component store from the arena on first use. If the object or its arrays
+don't fit, the game logs the component type, arena usage and capacity, and entity limit, then
+exits with an error even in release builds.
 
 ```
  sparse (by entity)         dense (packed)        comps (packed, parallel)

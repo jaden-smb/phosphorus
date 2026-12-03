@@ -35,12 +35,16 @@ class SparseSet {
     uint32_t  size_   = 0;
     uint32_t  max_    = 0;
 public:
-    void init(ArenaAllocator& a, uint32_t max) {       // one-shot, boot-time
-        max_    = max;
+    bool init(ArenaAllocator& a, uint32_t max) {       // one-shot
         sparse_ = a.alloc_array<uint32_t>(max);
-        dense_  = a.alloc_array<Entity>(max);
-        comps_  = a.alloc_array<C>(max);
+        if (!sparse_) return false;
+        dense_ = a.alloc_array<Entity>(max);
+        if (!dense_) return false;
+        comps_ = a.alloc_array<C>(max);
+        if (!comps_) return false;
+        max_ = max;
         for (uint32_t i = 0; i < max; ++i) sparse_[i] = kTombstone;
+        return true;
     }
     C& add(Entity e, const C& v) {
         uint32_t i = index_of(e);
@@ -70,8 +74,8 @@ public:
 };
 
 // ---------------------------------------------------------------------------
-// World — owns entity slots + a type-indexed registry of component sets. Everything
-// is carved from an arena at create(); nothing here allocates at runtime.
+// World — owns entity slots + a type-indexed registry of component sets. Slot storage
+// is carved at create(); each component store is carved from the same arena on first use.
 // ---------------------------------------------------------------------------
 class World {
 public:
@@ -131,7 +135,13 @@ private:
         PHX_ASSERT_MSG(id < kMaxComponentTypes, "too many component types");
         if (!sets_[id].set) {
             auto* s = arena_->make<SparseSet<C>>();
-            s->init(*arena_, max_);
+            if (!s || !s->init(*arena_, max_)) {
+#if defined(_MSC_VER)
+                store_exhausted(__FUNCSIG__);
+#else
+                store_exhausted(__PRETTY_FUNCTION__);
+#endif
+            }
             sets_[id].set    = s;
             sets_[id].remove = [](void* p, Entity e) { static_cast<SparseSet<C>*>(p)->remove(e); };
             used_[used_count_++] = static_cast<uint16_t>(id);
@@ -139,6 +149,7 @@ private:
         return *static_cast<SparseSet<C>*>(sets_[id].set);
     }
 
+    [[noreturn]] void store_exhausted(const char* component) const;
     void queue_despawn(Entity e);
     void remove_from_all(Entity e);
 

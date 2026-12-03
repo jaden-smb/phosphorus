@@ -18,6 +18,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <utility>
 
 extern "C" void phx_null_set_button_script(const uint32_t* masks, uint32_t n);
 
@@ -80,6 +81,40 @@ struct ReloadStress final : phx::Game {
     }
 };
 
+namespace {
+template <size_t I> struct EcsBudgetComponent { uint32_t value; };
+
+template <size_t... I>
+void use_extra_stores(phx::ecs::World& world, std::index_sequence<I...>) {
+    (world.each<EcsBudgetComponent<I>>([](phx::ecs::Entity, auto&) {}), ...);
+}
+
+enum class EcsBudgetTest { Extras, Object, Arrays };
+
+int test_ecs_budget(void* user, phx::App& app, int steps) {
+    if (app.frame() != 120) return steps;     // start the template's level before adding stores
+    const auto mode = *static_cast<const EcsBudgetTest*>(user);
+    auto& world = app.world();
+    if (mode == EcsBudgetTest::Extras) {
+        use_extra_stores(world, std::make_index_sequence<8>{});
+        std::printf("[project] ECS extra stores ready\n");
+    } else {
+        using Set = phx::ecs::SparseSet<EcsBudgetComponent<0>>;
+        // Leave either no room for the set object or just enough for it and its two index arrays.
+        const size_t left = mode == EcsBudgetTest::Object ? 0
+            : sizeof(Set) + alignof(Set) + 2 * (world.capacity() * sizeof(uint32_t) + alignof(uint32_t));
+        auto& arena = app.mem().persistent();
+        const size_t available = arena.capacity() - arena.used();
+        if (left >= available || !arena.alloc(available - left, 1)) {
+            std::printf("[project][ERROR] cannot set up ECS exhaustion probe\n");
+            return steps;
+        }
+        use_extra_stores(world, std::make_index_sequence<1>{});
+    }
+    return steps;
+}
+} // namespace
+
 int main() {
     const char* p = std::getenv("PHX_PROFILE");
     phx::TargetProfile target = !p                     ? phx::kTargetDesktop
@@ -113,6 +148,12 @@ int main() {
         stress.bundle = bundle;
         const int rc = app.run(&stress);
         return rc ? rc : stress.passed ? 0 : 4;
+    }
+    EcsBudgetTest ecs_test = EcsBudgetTest::Extras;
+    if (const char* mode = std::getenv("PHX_ECS_BUDGET_TEST")) {
+        if (!std::strcmp(mode, "object")) ecs_test = EcsBudgetTest::Object;
+        if (!std::strcmp(mode, "arrays")) ecs_test = EcsBudgetTest::Arrays;
+        app.set_dev_hooks({ &ecs_test, test_ecs_budget });
     }
     const int rc = app.run(&game);
     if (report && *report && !phx::write_budget_report(app, target, report, host_only))

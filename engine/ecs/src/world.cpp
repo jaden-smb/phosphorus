@@ -1,6 +1,9 @@
 // phx/ecs/src/world.cpp — non-template World internals: entity slot lifecycle and the
 // deferred-despawn flush. The component storage (templates) lives in world.h.
 #include "phx/ecs/world.h"
+#include "phx/core/log.h"
+
+#include <cstdlib>
 
 namespace phx::ecs {
 
@@ -21,6 +24,12 @@ Result<World*> World::create(ArenaAllocator& a, uint32_t max_entities) {
 
     for (uint32_t i = 0; i < max_entities; ++i) { w->generation_[i] = 0; w->live_[i] = 0; }
     return Result<World*>::good(w);
+}
+
+[[noreturn]] void World::store_exhausted(const char* component) const {
+    PHX_LOG_ERROR("ECS component arena exhausted (%zu/%zu bytes used, max_entities=%u): %s",
+                  arena_->used(), arena_->capacity(), unsigned(max_), component);
+    std::exit(EXIT_FAILURE);
 }
 
 Entity World::spawn() {

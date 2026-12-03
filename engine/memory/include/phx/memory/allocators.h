@@ -21,12 +21,13 @@ public:
 
     void* alloc(size_t n, size_t align = 16) {
         size_t p = align_up(off_, align);
-        if (p + n > cap_) return nullptr;              // caller checks; boot-time fatal
+        if (!base_ || p < off_ || p > cap_ || n > cap_ - p) return nullptr;
         off_ = p + n;
         return base_ + p;
     }
     template <class T>
     T* alloc_array(size_t count) {
+        if (count > SIZE_MAX / sizeof(T)) return nullptr;
         return static_cast<T*>(alloc(sizeof(T) * count, alignof(T)));
     }
     template <class T, class... A>

@@ -170,6 +170,7 @@ int main() {
     cfg.sim_hz   = 60;
     cfg.total_ram = 8u << 20;          // 8 MB is plenty for a heartbeat (override the PC default)
     cfg.frame_scratch = 256u << 10;    // 256 KB x2
+    cfg.max_entities = 64;          // the small smoke arena also backs DevTools' component stores
 
     App app(cfg);
     CountGame game;
