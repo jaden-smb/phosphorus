@@ -319,6 +319,7 @@ yellow for warnings) marker with a squiggle under the column. Hover it for the m
 
 Opens a `.png` to paint it, or a sprite definition (`.sprdef` / sprite `.json`) to paint its sheet
 **and** edit its frame grid and named clips.
+New and reopened sheets fit the canvas; zoom in for individual pixels on large sheets.
 
 | Keys | Tool |
 |---|---|
@@ -367,6 +368,7 @@ Opens a `.png` to paint it, or a sprite definition (`.sprdef` / sprite `.json`) 
 Edits Tiled `.tmj` maps: tile layers drawn with the **real tileset art**, per-tile collision,
 entity spawns and parallax. It is the same panel as `phxtmap`
 ([instructions](../phxtmap/instructions.md)).
+New and reopened maps fit the canvas, even if they are wider than the view at 1×.
 
 | Keys | Tool |
 |---|---|

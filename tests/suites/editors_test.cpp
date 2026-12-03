@@ -18,6 +18,7 @@
 #include "phx_test.h"
 
 #include "phx/platform/desktop.h"
+#include "phx/runtime/app.h"
 #include "phx/platform/gfx_soft.h"
 #include "phx/render/renderer.h"
 #include "phx/input/input.h"
@@ -988,9 +989,92 @@ PHX_TEST(canvas_zoom_math) {
     const int cx = c.to_cx(140), cy = c.to_cy(90);
     c.zoom_at(140, 90, 8);                                          // the point under the pointer stays
     CHECK(c.zoom == 8 && c.to_cx(140) == cx && c.to_cy(90) == cy);
-    CHECK(Canvas::step_zoom(4, 1) == 5 && Canvas::step_zoom(4, -1) == 3 && Canvas::step_zoom(64, 1) == 64 && Canvas::step_zoom(1, -1) == 1);
+    CHECK(Canvas::step_zoom(4, 1) == 5 && Canvas::step_zoom(4, -1) == 3 &&
+          Canvas::step_zoom(64, 1) == 64 && Canvas::step_zoom(1, -1) == .5);
     c.fit(twk::Rect{ 0, 0, 200, 100 }, 16, 8, 16);
     CHECK(c.zoom == 10 && c.fitted);                                // 16*(10+1) fits 184, 8*11 overflows 84
+}
+
+PHX_TEST(wide_canvases_paint_the_same_spot_after_reopen) {
+    using namespace phx;
+    struct PanelHost final : Host {
+        Renderer& r;
+        twk::Gui g;
+        twk::Input in;
+        const std::string dir = canon_path("build");
+        explicit PanelHost(Renderer& renderer) : r(renderer) { g.init(r); }
+        twk::Gui& gui() override { return g; }
+        Renderer& renderer() override { return r; }
+        const std::string& root() const override { return dir; }
+        uint64_t ticks() const override { return g.frame; }
+        void toast(const std::string&, Toast) override {}
+        void modal(const std::string&, int, int, std::function<bool(twk::Gui&, twk::Rect)>) override {}
+        bool modal_open() const override { return false; }
+
+        void draw(DocView& view, int width = 640) {
+            r.begin_frame(Camera2D{});
+            g.begin(&r, nullptr, in, 640, 360);
+            view.draw(*this, {0, 0, width, 360});
+            g.end();
+            r.end_frame();
+            in.reset_frame();
+        }
+        void stroke(DocView& view, int y, uint32_t button) {
+            in.mx = 470; in.my = y;
+            in.held = in.pressed = button;
+            draw(view);
+            in.held = 0; in.released = button;
+            draw(view);
+        }
+    };
+    struct CanvasGame final : Game {
+        void on_start(App& app) override {
+            app.request_quit();
+            PanelHost h(app.render());
+            const std::string map_path = join_path(h.root(), "e_fit.tmj");
+            auto map = phxtool::TmapDoc::blank(100, 4, 8, 8, "e_fit_tiles");
+            auto view = make_map_view_new(h, map_path, map);
+            h.draw(*view, 560);                         // initial layout before the workspace expands
+            h.stroke(*view, 181, twk::kMouseL);         // rightmost tile, invisible at 1x
+            CHECK(view->save(h, nullptr));
+            view->release(h);
+            CHECK(phxtool::TmapDoc::load(read_head(map_path, 65536), map) && map.tile(0, 99, 0) == 1);
+            view = make_map_view(h, map_path, nullptr);
+            CHECK(bool(view));
+            if (!view) return;
+            h.stroke(*view, 181, twk::kMouseR);
+            CHECK(view->save(h, nullptr));
+            view->release(h);
+            CHECK(phxtool::TmapDoc::load(read_head(map_path, 65536), map) && map.tile(0, 99, 0) == 0);
+
+            const std::string png = join_path(h.root(), "e_fit.png"), def = join_path(h.root(), "e_fit.sprdef");
+            auto img = PixelDoc::blank(800, 16, 0);
+            CHECK(img.save_png(png) && write_file(def, "sheet e_fit.png 16 16\nclip idle 0 50 8 1\n"));
+            view = make_sprite_view(h, def, nullptr);
+            CHECK(bool(view));
+            if (!view) return;
+            h.draw(*view, 560);
+            h.stroke(*view, 158, twk::kMouseL);
+            CHECK(view->save(h, nullptr));
+            view->release(h);
+            const auto painted = [](const PixelDoc& p) {
+                return std::count_if(p.px.begin(), p.px.end(), [](uint32_t colour) { return px_a(colour) != 0; });
+            };
+            CHECK(PixelDoc::load_png(png, img) && painted(img) == 1 && px_a(img.get(796, 5)) != 0);
+            view = make_sprite_view(h, def, nullptr);
+            CHECK(bool(view));
+            if (!view) return;
+            h.stroke(*view, 158, twk::kMouseR);
+            CHECK(view->save(h, nullptr));
+            view->release(h);
+            CHECK(PixelDoc::load_png(png, img) && painted(img) == 0);
+        }
+    } game;
+    Config cfg = Config::from_defaults();
+    cfg.title = "editors canvas fit"; cfg.width = 640; cfg.height = 360;
+    cfg.total_ram = 16u << 20; cfg.frame_scratch = 64u << 10; cfg.max_entities = 16;
+    App app(cfg);
+    CHECK(app.run(&game) == 0);
 }
 
 // =============================================================================================

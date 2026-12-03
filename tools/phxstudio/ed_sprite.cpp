@@ -144,7 +144,7 @@ public:
         std::string s = fmt("%dx%d", img.w, img.h);
         if (has_def) s += fmt("  %d frames of %dx%d", spr.frame_count(img.w, img.h), spr.frame_w, spr.frame_h);
         else if (frame_grid_) s += fmt("  %d tiles of %dx%d (tile %d = GID %d)", frame_count(), tile_w_, tile_h_, frame_, frame_ + 1);
-        s += fmt("  zoom %dx  %zu colours", cv_.zoom, colour_count_);
+        s += fmt("  zoom %.3gx  %zu colours", cv_.zoom, colour_count_);
         if (hover_x_ >= 0) s += fmt("  (%d,%d)", hover_x_, hover_y_);
         return s;
     }
@@ -419,7 +419,7 @@ private:
         toggle(kIconTileCheck, tiles_, "GBA tile check: 8x8 tiles with > 15 colours (the 4bpp limit) outlined red");
         // right: zoom
         if (g.icon_button(row.take_right(14), kIconZoomIn, "Zoom in (Ctrl+wheel)")) cv_.zoom_at(cv_.to_sx(img.w / 2), cv_.to_sy(img.h / 2), Canvas::step_zoom(cv_.zoom, 1));
-        const std::string z = fmt("%dx", cv_.zoom);
+        const std::string z = fmt("%.3gx", cv_.zoom);
         g.text(row.take_right(Gui::text_w(z)).x, r.y + 4, z, g.th.dim);
         if (g.icon_button(row.take_right(14), kIconZoomOut, "Zoom out (Ctrl+wheel)")) cv_.zoom_at(cv_.to_sx(img.w / 2), cv_.to_sy(img.h / 2), Canvas::step_zoom(cv_.zoom, -1));
         if (g.button(row.take_right(24), "fit", Btn{ false, true, false, 0, "Fit the image in view (F)" })) cv_.fitted = false;
@@ -472,33 +472,24 @@ private:
     void draw_canvas(Host& h, const Rect& area) {
         Gui& g = h.gui();
         const uint32_t cid = g.id("canvas");
-        if (!cv_.fitted) {
-            if (has_def) {                                       // fit the whole sheet
-                cv_.fit(area, img.w, img.h, 24);
-            } else cv_.fit(area, img.w, img.h, 24);
-        }
-        const bool space = false;   // (Space is a text key; the hand tool / middle drag pan instead)
         if (center_frame_) {                                     // zoom onto the selected tile/frame
             int fx, fy;
             frame_rect(frame_, fx, fy);
             const int z = std::max(1, std::min(32, std::min((area.w - 48) / cell_w(), (area.h - 48) / cell_h())));
-            cv_.zoom = z;
-            cv_.ox = area.x + area.w / 2 - (fx * z + cell_w() * z / 2);
-            cv_.oy = area.y + area.h / 2 - (fy * z + cell_h() * z / 2);
-            cv_.fitted = true;
+            cv_.center_on(area, fx, fy, cell_w(), cell_h(), z);
             center_frame_ = false;
-        }
+        } else if (cv_.needs_fit(area)) cv_.fit(area, img.w, img.h, 24);
         g.push_clip(area);
-        cv_.navigate(g, area, g.id("pan"), space || tool_ == Tool::Hand);
-        const Rect img_r{ cv_.ox, cv_.oy, img.w * cv_.zoom, img.h * cv_.zoom };
-        checkerboard(g, intersect(img_r, area), std::max(4, std::min(16, cv_.zoom * 2)), kSubFill);
+        cv_.navigate(g, area, g.id("pan"), tool_ == Tool::Hand);
+        const Rect img_r = cv_.rect(0, 0, img.w, img.h);
+        checkerboard(g, intersect(img_r, area), std::max(4, std::min(16, cv_.scale(2))), kSubFill);
 
         // onion skin: the previous frame, tinted, beneath the current frame
         if (has_def && onion_ && frame_count() > 1) {
             int cx, cy, px, py;
             frame_rect(frame_, cx, cy);
             frame_rect((frame_ + frame_count() - 1) % frame_count(), px, py);
-            g.image(Rect{ cv_.to_sx(cx), cv_.to_sy(cy), spr.frame_w * cv_.zoom, spr.frame_h * cv_.zoom }, tex_,
+            g.image(cv_.rect(cx, cy, spr.frame_w, spr.frame_h), tex_,
                     px, py, spr.frame_w, spr.frame_h, rgba(120, 60, 80), uint8_t(kSubImage - 1));
         }
         g.image(img_r, tex_, 0, 0, img.w, img.h, rgba(255, 255, 255), kSubImage);
@@ -512,7 +503,7 @@ private:
                     const uint32_t c = float_.px[size_t(y) * size_t(float_.w) + size_t(x)];
                     int run = 1;
                     while (x + run < float_.w && float_.px[size_t(y) * size_t(float_.w) + size_t(x + run)] == c) ++run;
-                    if (px_a(c)) g.rect(Rect{ cv_.to_sx(fx_ + x), cv_.to_sy(fy_ + y), run * cv_.zoom, cv_.zoom }, c, kSubOver);
+                    if (px_a(c)) g.rect(cv_.rect(fx_ + x, fy_ + y, run, 1), c, kSubOver);
                     x += run;
                 }
             }
@@ -525,15 +516,16 @@ private:
             for (int x = cv_.to_cx(vis.x); x <= cv_.to_cx(vis.right()); ++x) g.vline(cv_.to_sx(x), vis.y, vis.h, gc, kSubOver);
             for (int y = cv_.to_cy(vis.y); y <= cv_.to_cy(vis.bottom()); ++y) g.hline(vis.x, cv_.to_sy(y), vis.w, gc, kSubOver);
         }
-        if (frame_grid_) {
+        if (frame_grid_ && cv_.scale(cell_w()) >= 2 && cv_.scale(cell_h()) >= 2) {
             const Rgba fc = rgba(120, 96, 150);
             for (int x = 0; x <= img.w; x += cell_w()) g.vline(cv_.to_sx(x), img_r.y, img_r.h, fc, kSubOver);
             for (int y = 0; y <= img.h; y += cell_h()) g.hline(img_r.x, cv_.to_sy(y), img_r.w, fc, kSubOver);
             int fx, fy;
             frame_rect(frame_, fx, fy);
-            g.frame_rect(Rect{ cv_.to_sx(fx) - 1, cv_.to_sy(fy) - 1, cell_w() * cv_.zoom + 2, cell_h() * cv_.zoom + 2 }, g.th.accent, kSubText);
+            const Rect fr = cv_.rect(fx, fy, cell_w(), cell_h());
+            g.frame_rect(Rect{ fr.x - 1, fr.y - 1, fr.w + 2, fr.h + 2 }, g.th.accent, kSubText);
             // tile numbers (GIDs, as a map references them) once the tiles are big enough to label
-            if (!has_def && cell_w() * cv_.zoom >= 24 && cell_h() * cv_.zoom >= 14)
+            if (!has_def && cv_.scale(cell_w()) >= 24 && cv_.scale(cell_h()) >= 14)
                 for (int i = 0; i < frame_count(); ++i) {
                     int tx, ty;
                     frame_rect(i, tx, ty);
@@ -548,8 +540,8 @@ private:
             for (int ty = 0; ty < (img.h + 7) / 8; ++ty)
                 for (int tx = 0; tx < (img.w + 7) / 8; ++tx) {
                     const int n = img.tile_colors(tx, ty, 8);
-                    if (n > 15) g.frame_rect(Rect{ cv_.to_sx(tx * 8), cv_.to_sy(ty * 8), 8 * cv_.zoom, 8 * cv_.zoom }, g.th.bad, kSubText);
-                    else if (n > 8 && cv_.zoom >= 2) g.frame_rect(Rect{ cv_.to_sx(tx * 8), cv_.to_sy(ty * 8), 8 * cv_.zoom, 8 * cv_.zoom }, rgba(120, 110, 60), kSubText);
+                    if (n > 15) g.frame_rect(cv_.rect(tx * 8, ty * 8, 8, 8), g.th.bad, kSubText);
+                    else if (n > 8 && cv_.zoom >= 2) g.frame_rect(cv_.rect(tx * 8, ty * 8, 8, 8), rgba(120, 110, 60), kSubText);
                 }
         }
         g.frame_rect(Rect{ img_r.x - 1, img_r.y - 1, img_r.w + 2, img_r.h + 2 }, g.th.line, kSubOver);
@@ -558,7 +550,9 @@ private:
         if (has_sel_) {
             const int sx = floating_ ? fx_ : selx_, sy = floating_ ? fy_ : sely_;
             const int sw = floating_ ? float_.w : selw_, sh = floating_ ? float_.h : selh_;
-            g.dashed(Rect{ cv_.to_sx(sx), cv_.to_sy(sy), sw * cv_.zoom + 1, sh * cv_.zoom + 1 }, g.th.text, rgba(20, 20, 30), int(g.frame / 6), kSubTop);
+            Rect sr = cv_.rect(sx, sy, sw, sh);
+            ++sr.w; ++sr.h;
+            g.dashed(sr, g.th.text, rgba(20, 20, 30), int(g.frame / 6), kSubTop);
         }
 
         // hover + tools
@@ -576,7 +570,7 @@ private:
             }
             if (tool_ == Tool::Pencil || tool_ == Tool::Eraser) {
                 const int lo = -((brush_ - 1) / 2);
-                g.frame_rect(Rect{ cv_.to_sx(cx + lo), cv_.to_sy(cy + lo), brush_ * cv_.zoom, brush_ * cv_.zoom }, g.th.accent, kSubTop);
+                g.frame_rect(cv_.rect(cx + lo, cy + lo, brush_, brush_), g.th.accent, kSubTop);
             }
             if (tool_ != Tool::Hand) g.cursor = PHX_CURSOR_CROSSHAIR;
         }

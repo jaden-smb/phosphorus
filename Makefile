@@ -486,6 +486,7 @@ DIALOGUE     := $(BUILD)/phx_dialogue
 
 EDITORS_SRC := $(APP_SRC) tools/common/ttf_text.cpp tests/suites/editors_test.cpp
 EDITORS_OBJ := $(patsubst %.cpp,$(HOSTOBJ)/%.o,$(EDITORS_SRC))
+EDITORS_OBJ += $(HOSTOBJ)/tools/phxstudio/ed_map.o $(HOSTOBJ)/tools/phxstudio/ed_sprite.o
 EDITORS     := $(BUILD)/phx_editors
 
 # The render smoke links the front end + software backend + null platform framebuffer.

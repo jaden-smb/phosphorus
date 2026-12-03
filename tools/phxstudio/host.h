@@ -15,6 +15,7 @@
 #include "project.h"
 #include "projectdoc.h"
 
+#include <cmath>
 #include <functional>
 #include <memory>
 #include <string>
@@ -180,42 +181,59 @@ inline Rgba kind_colour(const twk::Theme& th, FileKind k) {
 }
 
 // ---- a zoom/pan canvas (sprite + map editors) ----
-// Maps between screen pixels and content pixels at an integer zoom (1..64), with the content's
-// origin at (ox, oy) in screen space. Pans with the middle button / space+drag / arrow keys, zooms
-// about the pointer with Ctrl+wheel (plain wheel scrolls, Shift+wheel scrolls sideways).
+// Maps between screen and content pixels: integer magnification, or reduction when fitting.
+// The origin (ox, oy) is in screen space. Ctrl+wheel zooms around the pointer.
 struct Canvas {
-    int zoom = 4;
+    double zoom = 4;
     int ox = 0, oy = 0;          // screen position of content (0,0)
     bool fitted = false;
 
-    int to_cx(int sx) const { return floordiv(sx - ox, zoom); }
-    int to_cy(int sy) const { return floordiv(sy - oy, zoom); }
-    int to_sx(int cx) const { return ox + cx * zoom; }
-    int to_sy(int cy) const { return oy + cy * zoom; }
+    int to_cx(int sx) const { return unscale(sx - ox); }
+    int to_cy(int sy) const { return unscale(sy - oy); }
+    int to_sx(int cx) const { return ox + scale(cx); }
+    int to_sy(int cy) const { return oy + scale(cy); }
+    int scale(int n) const { return int(std::ceil(n * zoom)); }
+    int unscale(int n) const { return int(std::floor(n / zoom)); }
+    Rect rect(int x, int y, int w, int h) const {
+        const int sx = to_sx(x), sy = to_sy(y);
+        return { sx, sy, to_sx(x + w) - sx, to_sy(y + h) - sy };
+    }
     static int floordiv(int a, int b) { return a >= 0 ? a / b : -((-a + b - 1) / b); }
 
+    bool needs_fit(const Rect& area) const {
+        return !fitted || (auto_fit_ && (area.x != fit_area_.x || area.y != fit_area_.y ||
+                                         area.w != fit_area_.w || area.h != fit_area_.h));
+    }
     void fit(const Rect& area, int cw, int ch, int max_zoom = 16) {
-        int z = 1;
-        while (z < max_zoom && cw * (z + 1) <= area.w - 16 && ch * (z + 1) <= area.h - 16) ++z;
-        zoom = z;
-        ox = area.x + (area.w - cw * z) / 2;
-        oy = area.y + (area.h - ch * z) / 2;
+        const double limit = std::min(double(std::max(1, area.w - 16)) / cw,
+                                      double(std::max(1, area.h - 16)) / ch);
+        zoom = limit < 1 ? limit : std::min(double(max_zoom), std::floor(limit));
+        ox = area.x + (area.w - scale(cw)) / 2;
+        oy = area.y + (area.h - scale(ch)) / 2;
+        fitted = auto_fit_ = true;
+        fit_area_ = area;
+    }
+    void center_on(const Rect& area, int x, int y, int w, int h, int magnification) {
+        zoom = magnification;
+        ox = area.x + (area.w - scale(w)) / 2 - scale(x);
+        oy = area.y + (area.h - scale(h)) / 2 - scale(y);
         fitted = true;
+        auto_fit_ = false;
     }
     // Keep the content point under (sx, sy) fixed while the zoom changes.
-    void zoom_at(int sx, int sy, int nz) {
-        nz = std::max(1, std::min(64, nz));
+    void zoom_at(int sx, int sy, double nz) {
         if (nz == zoom) return;
-        ox = sx - int(int64_t(sx - ox) * nz / zoom);
-        oy = sy - int(int64_t(sy - oy) * nz / zoom);
+        ox = sx - int((sx - ox) * nz / zoom);
+        oy = sy - int((sy - oy) * nz / zoom);
         zoom = nz;
+        auto_fit_ = false;
     }
-    static int step_zoom(int z, int dir) {
-        static const int k[] = { 1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 24, 32, 48, 64 };
-        const int n = int(sizeof(k) / sizeof(k[0]));
-        if (dir > 0) { for (int i = 0; i < n; ++i) if (k[i] > z) return k[i]; return 64; }
-        for (int i = n - 1; i >= 0; --i) if (k[i] < z) return k[i];
-        return 1;
+    static double step_zoom(double z, int dir) {
+        static constexpr double k[] = { .125, .25, .5, 1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 24, 32, 48, 64 };
+        if (z < k[0]) return dir > 0 ? std::min(k[0], z * 2) : z;
+        if (dir > 0) { for (double n : k) if (n > z) return n; return k[sizeof(k) / sizeof(*k) - 1]; }
+        for (size_t i = sizeof(k) / sizeof(*k); i-- > 0;) if (k[i] < z) return k[i];
+        return k[0];
     }
     // Standard navigation. Returns true when the view changed. `space` = the pan modifier held.
     bool navigate(twk::Gui& g, const Rect& area, uint32_t pan_id, bool space_held) {
@@ -238,10 +256,13 @@ struct Canvas {
             g.cursor = PHX_CURSOR_SIZE_ALL;
             changed = true;
         }
+        if (changed) auto_fit_ = false;
         return changed;
     }
 
 private:
+    bool auto_fit_ = true;
+    Rect fit_area_{};
     int pan_x0_ = 0, pan_y0_ = 0;
 };
 

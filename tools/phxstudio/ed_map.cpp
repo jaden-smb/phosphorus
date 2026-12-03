@@ -151,7 +151,7 @@ public:
     std::string status() const override {
         std::string s = fmt("%dx%d tiles of %dx%d", doc.width, doc.height, doc.tile_w, doc.tile_h);
         s += fmt("  layer %d/%zu", layer_ + 1, doc.layers.size());
-        s += fmt("  %zu spawns  zoom %dx", doc.spawns.size(), cv_.zoom);
+        s += fmt("  %zu spawns  zoom %.3gx", doc.spawns.size(), cv_.zoom);
         if (hx_ >= 0) s += fmt("  cell (%d,%d)", hx_, hy_);
         return s;
     }
@@ -452,7 +452,7 @@ private:
                                                    "centre of the view (Shift+F5: at the pointer)"))
             play_here(h, view_cx_, view_cy_);
         if (g.icon_button(row.take_right(14), kIconZoomIn, "Zoom in (Ctrl+wheel)")) cv_.zoom_at(r.x + r.w / 2, r.y + 100, Canvas::step_zoom(cv_.zoom, 1));
-        const std::string z = fmt("%dx", cv_.zoom);
+        const std::string z = fmt("%.3gx", cv_.zoom);
         g.text(row.take_right(Gui::text_w(z)).x, r.y + 4, z, g.th.dim);
         if (g.icon_button(row.take_right(14), kIconZoomOut, "Zoom out")) cv_.zoom_at(r.x + r.w / 2, r.y + 100, Canvas::step_zoom(cv_.zoom, -1));
         if (g.button(row.take_right(24), "fit", Btn{ false, true, false, 0, "Fit the whole map (F)" })) cv_.fitted = false;
@@ -498,7 +498,7 @@ private:
     int par_off(int l, bool y) const {
         if (!parallax_ || l >= int(doc.layer_parallax.size())) return 0;
         const double f = y ? doc.layer_parallax[size_t(l)].second : doc.layer_parallax[size_t(l)].first;
-        const int view = y ? -(cv_.oy - view_y0_) / std::max(1, cv_.zoom) : -(cv_.ox - view_x0_) / std::max(1, cv_.zoom);
+        const int view = int((y ? view_y0_ - cv_.oy : view_x0_ - cv_.ox) / cv_.zoom);
         return int(view * (1.0 - f));
     }
     int view_x0_ = 0, view_y0_ = 0;
@@ -506,14 +506,13 @@ private:
     void draw_canvas(Host& h, const Rect& area) {
         Gui& g = h.gui();
         const int mw = doc.width * doc.tile_w, mh = doc.height * doc.tile_h;
-        if (!cv_.fitted) {
+        if (cv_.needs_fit(area)) {
             cv_.fit(area, mw, mh, 8);
-            if (cv_.zoom < 2 && mw * 2 <= area.w * 3) cv_.zoom = std::max(1, cv_.zoom);
             view_x0_ = cv_.ox; view_y0_ = cv_.oy;
         }
         g.push_clip(area);
         cv_.navigate(g, area, g.id("pan"), tool_ == MTool::Hand);
-        const Rect map_r{ cv_.ox, cv_.oy, mw * cv_.zoom, mh * cv_.zoom };
+        const Rect map_r = cv_.rect(0, 0, mw, mh);
         view_cx_ = cv_.to_cx(area.x + area.w / 2);
         view_cy_ = cv_.to_cy(area.y + area.h / 2);
         g.rect(intersect(map_r, area), rgba(34, 36, 50), kSubFill);
@@ -523,29 +522,31 @@ private:
             for (size_t l = 0; l < doc.layers.size() && l < size_t(kSubImageSpan - 2); ++l) {
                 if (hidden_[l]) continue;
                 const Rgba tint = dim_ && int(l) != layer_ ? rgba(110, 110, 130) : rgba(255, 255, 255);
-                const Rect lr{ map_r.x + par_off(int(l), false) * cv_.zoom, map_r.y + par_off(int(l), true) * cv_.zoom, map_r.w, map_r.h };
+                const Rect lr{ cv_.to_sx(par_off(int(l), false)), cv_.to_sy(par_off(int(l), true)), map_r.w, map_r.h };
                 g.image(lr, comps_[l].tex, 0, 0, mw, mh, tint, uint8_t(kSubImage + l));
             }
             if (collision_ && !parallax_) g.image(map_r, col_.tex, 0, 0, mw, mh, rgba(255, 255, 255), uint8_t(kSubImage + kSubImageSpan - 2));
         }
         // grid
-        if (grid_ && doc.tile_w * cv_.zoom >= 6) {
+        if (grid_ && cv_.scale(doc.tile_w) >= 6 && cv_.scale(doc.tile_h) >= 6) {
             const Rect vis = intersect(map_r, area);
             const Rgba gc = rgba(58, 60, 80);
-            const int tw = doc.tile_w * cv_.zoom, th = doc.tile_h * cv_.zoom;
-            for (int x = (vis.x - map_r.x) / tw; x <= (vis.right() - map_r.x) / tw; ++x) g.vline(map_r.x + x * tw, vis.y, vis.h, gc, uint8_t(kSubImage + kSubImageSpan - 1));
-            for (int y = (vis.y - map_r.y) / th; y <= (vis.bottom() - map_r.y) / th; ++y) g.hline(vis.x, map_r.y + y * th, vis.w, gc, uint8_t(kSubImage + kSubImageSpan - 1));
+            const int tw = doc.tile_w, th = doc.tile_h;
+            for (int x = cv_.to_cx(vis.x) / tw; x <= cv_.to_cx(vis.right()) / tw; ++x)
+                g.vline(cv_.to_sx(x * tw), vis.y, vis.h, gc, uint8_t(kSubImage + kSubImageSpan - 1));
+            for (int y = cv_.to_cy(vis.y) / th; y <= cv_.to_cy(vis.bottom()) / th; ++y)
+                g.hline(vis.x, cv_.to_sy(y * th), vis.w, gc, uint8_t(kSubImage + kSubImageSpan - 1));
         }
         g.frame_rect(Rect{ map_r.x - 1, map_r.y - 1, map_r.w + 2, map_r.h + 2 }, g.th.line, kSubOver);
 
         // selection marquee
         if (sel_x1_ >= 0) {
-            const Rect sr{ map_r.x + sel_x0_ * doc.tile_w * cv_.zoom, map_r.y + sel_y0_ * doc.tile_h * cv_.zoom,
-                           (sel_x1_ - sel_x0_ + 1) * doc.tile_w * cv_.zoom + 1, (sel_y1_ - sel_y0_ + 1) * doc.tile_h * cv_.zoom + 1 };
+            Rect sr = tile_rect(sel_x0_, sel_y0_, sel_x1_ - sel_x0_ + 1, sel_y1_ - sel_y0_ + 1);
+            ++sr.w; ++sr.h;
             g.dashed(sr, g.th.text, rgba(20, 20, 30), int(g.frame / 6), kSubTop);
         }
         // spawns
-        if (spawns_) draw_spawns(h, g, map_r);
+        if (spawns_) draw_spawns(h, g);
 
         // hover cell + brush preview
         hx_ = hy_ = -1;
@@ -567,28 +568,29 @@ private:
                         for (int i = 0; i < stamp_.w; ++i) {
                             int sx, sy;
                             if (!gid_src(stamp_.gids[size_t(j) * size_t(stamp_.w) + size_t(i)], sx, sy)) continue;
-                            g.image(Rect{ map_r.x + (cx + i) * doc.tile_w * cv_.zoom, map_r.y + (cy + j) * doc.tile_h * cv_.zoom,
-                                          doc.tile_w * cv_.zoom, doc.tile_h * cv_.zoom }, ts_tex_, sx, sy, doc.tile_w, doc.tile_h,
+                            g.image(tile_rect(cx + i, cy + j), ts_tex_, sx, sy, doc.tile_w, doc.tile_h,
                                     rgba(200, 200, 255), kSubOver);
                         }
-                g.frame_rect(Rect{ map_r.x + cx * doc.tile_w * cv_.zoom, map_r.y + cy * doc.tile_h * cv_.zoom,
-                                   bw * doc.tile_w * cv_.zoom, bh * doc.tile_h * cv_.zoom }, tool_ == MTool::Eraser ? g.th.bad : g.th.accent, kSubTop);
+                g.frame_rect(tile_rect(cx, cy, bw, bh), tool_ == MTool::Eraser ? g.th.bad : g.th.accent, kSubTop);
             } else if (tool_ != MTool::Hand && tool_ != MTool::Spawn) {
-                g.frame_rect(Rect{ map_r.x + cx * doc.tile_w * cv_.zoom, map_r.y + cy * doc.tile_h * cv_.zoom,
-                                   doc.tile_w * cv_.zoom, doc.tile_h * cv_.zoom }, g.th.text, kSubTop);
+                g.frame_rect(tile_rect(cx, cy), g.th.text, kSubTop);
             }
             if (tool_ != MTool::Hand) g.cursor = PHX_CURSOR_CROSSHAIR;
         }
         g.pop_clip();
-        if (tool_ != MTool::Hand) use_tool(h, area, map_r);
+        if (tool_ != MTool::Hand) use_tool(h, area);
     }
 
-    void draw_spawns(Host& h, Gui& g, const Rect& map_r) {
+    Rect tile_rect(int x, int y, int w = 1, int h = 1) const {
+        return cv_.rect(x * doc.tile_w, y * doc.tile_h, w * doc.tile_w, h * doc.tile_h);
+    }
+
+    void draw_spawns(Host& h, Gui& g) {
         refresh_art(h);
         for (size_t i = 0; i < doc.spawns.size(); ++i) {
             const TiledSpawn& s = doc.spawns[i];
-            const int w = (s.w > 0 ? s.w : doc.tile_w) * cv_.zoom, hh = (s.h > 0 ? s.h : doc.tile_h) * cv_.zoom;
-            Rect sr{ map_r.x + s.x * cv_.zoom, map_r.y + s.y * cv_.zoom, std::max(3, w), std::max(3, hh) };
+            Rect sr = cv_.rect(s.x, s.y, s.w > 0 ? s.w : doc.tile_w, s.h > 0 ? s.h : doc.tile_h);
+            sr.w = std::max(3, sr.w); sr.h = std::max(3, sr.h);
             const bool sel = int(i) == spawn_sel_;
             const Rgba c = type_colour(s.type);
             // As the game draws it: its prefab sprite's first frame, centred where the level puts
@@ -599,7 +601,7 @@ private:
                 const phxstudio::SpawnArt& a = art->second;
                 const int fw = a.w ? a.w : tex->second.w, fh = a.h ? a.h : tex->second.h;
                 const int cx = s.x + s.w / 2, cy = s.y + s.h / 2;
-                sr = Rect{ map_r.x + (cx - fw / 2) * cv_.zoom, map_r.y + (cy - fh / 2) * cv_.zoom, fw * cv_.zoom, fh * cv_.zoom };
+                sr = cv_.rect(cx - fw / 2, cy - fh / 2, fw, fh);
                 g.image(sr, tex->second.tex, a.sx, a.sy, fw, fh, rgba(255, 255, 255), uint8_t(kSubImage + kSubImageSpan - 1));
                 if (sel) g.frame_rect(sr, g.th.text, kSubText);
             } else {
@@ -637,7 +639,7 @@ private:
         return hsv_to_rgb(int(hsh % 360), 150, 250);
     }
 
-    void use_tool(Host& h, const Rect& area, const Rect& map_r) {
+    void use_tool(Host& h, const Rect& area) {
         Gui& g = h.gui();
         const uint32_t cid = g.id("canvas");
         const bool right = (g.in->pressed & kMouseR) || (stroking_ && (g.in->held & kMouseR));
@@ -698,8 +700,8 @@ private:
         case MTool::Rect: case MTool::Picker: case MTool::Select: {
             lx_ = std::max(0, std::min(doc.width - 1, cx)); ly_ = std::max(0, std::min(doc.height - 1, cy));
             ax_ = std::max(0, std::min(doc.width - 1, ax_)); ay_ = std::max(0, std::min(doc.height - 1, ay_));
-            const Rect sr{ map_r.x + std::min(ax_, lx_) * doc.tile_w * cv_.zoom, map_r.y + std::min(ay_, ly_) * doc.tile_h * cv_.zoom,
-                           (std::abs(lx_ - ax_) + 1) * doc.tile_w * cv_.zoom, (std::abs(ly_ - ay_) + 1) * doc.tile_h * cv_.zoom };
+            const Rect sr = tile_rect(std::min(ax_, lx_), std::min(ay_, ly_),
+                                      std::abs(lx_ - ax_) + 1, std::abs(ly_ - ay_) + 1);
             g.push_clip(area);
             g.frame_rect(sr, t == MTool::Rect ? g.th.accent : g.th.info, kSubTop);
             g.pop_clip();
