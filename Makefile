@@ -753,7 +753,8 @@ PUBLIC_INCLUDES := $(addprefix -I,$(wildcard engine/*/include))
 GAME_ENGINE_OBJ := $(patsubst %.cpp,$(HOSTOBJ)/%.o,$(filter-out engine/platform/src/null/null_platform.cpp,$(APP_SRC)) \
                    engine/resource/src/cache.cpp engine/audio/src/mixer.cpp engine/audio/src/stream.cpp \
                    engine/runtime/src/level.cpp engine/runtime/src/behaviours.cpp engine/runtime/src/flow.cpp engine/runtime/src/dialogue.cpp \
-                   engine/runtime/src/component_schema.cpp engine/runtime/src/devtools.cpp engine/runtime/src/budget.cpp)
+                   engine/runtime/src/component_schema.cpp engine/runtime/src/budget.cpp \
+                   $(if $(filter 1,$(RELEASE)),,engine/runtime/src/devtools.cpp))
 GAME_ENTRY_OBJ  := $(HOSTOBJ)/engine/runtime/src/entry/desktop_main.o
 GAME_NULL_OBJ   := $(HOSTOBJ)/engine/platform/src/null/null_platform.o
 

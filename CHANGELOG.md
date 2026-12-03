@@ -28,6 +28,8 @@ All notable changes to Phosphorus are documented here. The format follows
 - GameFlow HUD formatting stays within its stack buffers for long labels and extreme counters.
   Labels truncate at the tail to preserve the complete number; lives subtraction uses wide math.
 
+- Desktop release exports no longer include the developer overlay or inspector.
+
 ### Changed
 
 - The GBA game profile defaults to 128 entity slots instead of 256, leaving room for game-defined components in the 160 KB arena.

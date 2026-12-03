@@ -661,8 +661,8 @@ prints in the log, and the `file:line` frames are links. Install gdb first: MSYS
 
 ## Developer tools in the running game
 
-A game built with `make game` / Play (the engine's desktop entry) has developer tools built in
-(`phx/runtime/devtools.h`). Console builds don't.
+A debug game built with `make game` / Play (the engine's desktop entry) has developer tools built
+in (`phx/runtime/devtools.h`). Release exports and console builds don't.
 
 | Key | Does |
 |---|---|

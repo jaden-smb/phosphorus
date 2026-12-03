@@ -3,7 +3,7 @@
 // the game mounts itself. Linked by `make game` when the project's sources have no main().
 //
 // Desktop extras, none of which a console build has:
-//   * the developer tools (phx/runtime/devtools.h): F1 overlay + inspector, F5 pause, F6 step;
+//   * debug builds: F1 overlay + inspector, F5 pause, F6 step (phx/runtime/devtools.h);
 //   * PHX_PLAY_FROM="x,y": start the player there instead of at its spawn (the map editor's
 //     "Play from here"; phx/runtime/behaviours.h: set_start_override);
 //   * PHX_DUMP_COMPONENTS=file: write the game's reflected components as JSON (for Phosphorus
@@ -12,7 +12,9 @@
 //     own folder whatever the working directory (phx_desktop_use_exe_dir).
 #include "phx/runtime/main.h"
 #include "phx/runtime/behaviours.h"
+#if !defined(PHX_BUILD_RELEASE) && !defined(NDEBUG)
 #include "phx/runtime/devtools.h"
+#endif
 #include "phx/platform/desktop.h"
 
 #include <cstdio>
@@ -31,6 +33,8 @@ int main() {
     phx_desktop_use_exe_dir("build");                         // a shipped game: find its bundle
     phx::Game& game = phx::game_instance();
     phx::App app(phx::game_config(game, phx::kTargetDesktop));
+#if !defined(PHX_BUILD_RELEASE) && !defined(NDEBUG)
     phx::install_devtools(app);
+#endif
     return app.run(&game);
 }
