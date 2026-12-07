@@ -1133,6 +1133,7 @@ struct Launch {
     std::string blurb;                  // one line for the status bar
     std::vector<std::string> needs;     // executables (PATH) or absolute paths required
     bool        windowed = false;       // opens its own window (a game / an editor)
+    bool exports_project = false;        // requires a clean Studio Problems preflight
 };
 
 // The catalog. Suites come from the Makefile's `check:` prerequisites (every gate suite), so a
@@ -1439,7 +1440,11 @@ inline Tone classify_line(const std::string& line) {
     const std::string l = lower(t);
     const bool fail = l.find("fail") != std::string::npos && l.find(" 0 fail") == std::string::npos &&
                       l.find("0 failed") == std::string::npos;
-    if (fail || l.find("error") != std::string::npos || starts_with(l, "make: ***") ||
+    const bool make_error = (starts_with(l, "make:") || starts_with(l, "make[")) &&
+                            l.find(": ***") != std::string::npos;
+    const bool gdb_signal = starts_with(l, "program received signal ") ||
+                            (starts_with(l, "thread ") && l.find(" received signal ") != std::string::npos);
+    if (fail || l.find("error") != std::string::npos || make_error || gdb_signal ||
         l.find("violation") != std::string::npos || l.find("abort") != std::string::npos)
         return Tone::Bad;
     if (l.find("warning") != std::string::npos) return Tone::Warn;
@@ -1458,6 +1463,13 @@ struct LogLine {
     std::string text;
     Tone tone = Tone::Plain;
 };
+
+inline bool show_console_line(const LogLine& line, bool raw, bool diagnostic = false) {
+    if (raw || diagnostic) return true;
+    if (line.tone == Tone::Bad || line.tone == Tone::Warn || line.tone == Tone::Good) return true;
+    // JobRunner's completion line also covers stopped jobs, which have no PASS/FAIL tone.
+    return starts_with(line.text, "== ") && line.text.find(" (exit ") != std::string::npos;
+}
 
 class LogRing {
 public:

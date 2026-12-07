@@ -198,7 +198,7 @@ private:
     // ---- keyboard ----
     void keys(Host& h) {
         Gui& g = h.gui();
-        if (g.text_focus()) return;
+        if (g.text_focus() || h.modal_open()) return;
         const int rows = int(song.patterns[size_t(pat_)].rows.size());
         const int page = std::max(1, song.rows_per_beat * 4);
         if (g.key(PHX_KEY_UP)) row_ = std::max(0, row_ - 1);

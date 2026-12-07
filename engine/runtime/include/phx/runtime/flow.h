@@ -55,10 +55,26 @@ class GameFlow {
 public:
     static constexpr uint32_t kMaxTotals = 8;
 
-    // Read the flow table and enter its first screen. NotFound: no flow table in the bundle.
+    // Enter the first screen, or the first level using a pending Play from here map.
+    // NotFound: no flow table in the bundle.
     Status start(App& app, ResourceCache& res, const FlowOptions& opt = {});
     void   update(App& app, scalar dt);
-    void   render(App& app);
+    void   render(App& app) { render_frame(app, nullptr, nullptr); }
+
+    // Draw extra UI inside the flow's frame, on any screen. The callback receives the active
+    // UI and the camera's origin (zero on non-level screens). Add pixel offsets to that origin
+    // for HUD positions. Flow submits stock UI first and dialogue afterward; sprite layers
+    // still determine occlusion. Do not begin or end the frame or UI in the callback.
+    template <class Overlay>
+    void render(App& app, Overlay&& overlay) {
+        const auto draw = [&](UI& ui, vec2 origin) { overlay(ui, origin); };
+        render_frame(app, &draw, [](const void* user, UI& ui, vec2 origin) {
+            (*static_cast<const decltype(draw)*>(user))(ui, origin);
+        });
+    }
+
+    // Flow's loaded font; tex == kNoTexture if there was no font. UI::text skips it in that case.
+    const BitmapFont& font() const { return font_; }
 
     // Leave for the screen named `name` (a flow row); false when there is none.
     bool   go(App& app, NameHash name);
@@ -77,6 +93,7 @@ public:
     DialogueVars&   vars()     { return vars_; }       // the totals, as a conversation sees them
 
 private:
+    void render_frame(App& app, const void* user, void (*overlay)(const void*, UI&, vec2));
     void enter(App& app, int32_t row);
     void leave_level(App& app, bool bank);   // bank: add the level's counters to the totals
     int32_t find_row(NameHash name) const;

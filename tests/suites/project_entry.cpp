@@ -82,6 +82,25 @@ struct ReloadStress final : phx::Game {
 };
 
 namespace {
+struct StoreProbe {
+    phx::App& app;
+    const phx::TargetProfile& target;
+    const char* path;
+    uint32_t host_only;
+    phx::ecs::StoreAllocation stores[phx::ecs::kMaxComponentTypes]{};
+    size_t count = 0;
+
+    bool write() const { return phx::write_budget_report(app, target, path, host_only, {stores, count}); }
+
+    static void record(void* context, const phx::ecs::World& world, const phx::ecs::StoreAllocation& store) {
+        auto& probe = *static_cast<StoreProbe*>(context);
+        if (&world != &probe.app.world()) return;
+        probe.stores[probe.count++] = store;
+        if (store.failed && !probe.write())
+            std::fprintf(stderr, "[project][ERROR] cannot write the budget report %s\n", probe.path);
+    }
+};
+
 template <size_t I> struct EcsBudgetComponent { uint32_t value; };
 
 template <size_t... I>
@@ -155,9 +174,17 @@ int main() {
         if (!std::strcmp(mode, "arrays")) ecs_test = EcsBudgetTest::Arrays;
         app.set_dev_hooks({ &ecs_test, test_ecs_budget });
     }
+    StoreProbe probe{app, target, report, host_only};
+    const bool measuring = report && *report;
+    if (measuring) phx::ecs::set_store_observer(StoreProbe::record, &probe);
     const int rc = app.run(&game);
-    if (report && *report && !phx::write_budget_report(app, target, report, host_only))
-        std::printf("[project][ERROR] cannot write the budget report %s\n", report);
+    if (measuring) {
+        phx::ecs::set_store_observer(nullptr);
+        if (!probe.write()) {
+            std::fprintf(stderr, "[project][ERROR] cannot write the budget report %s\n", report);
+            return rc ? rc : 6;
+        }
+    }
     std::printf("[project] audio: %u sound(s) queued, headless peak %d\n",
                 unsigned(app.audio().plays()), int(app.audio().peak()));
     const char* want = std::getenv("PHX_EXPECT_AUDIO");

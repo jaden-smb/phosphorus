@@ -6,6 +6,18 @@
 #include <cstdlib>
 
 namespace phx::ecs {
+namespace { void* store_observer_user = nullptr; }
+
+StoreObserver World::store_observer_ = nullptr;
+
+void set_store_observer(StoreObserver observer, void* user) {
+    World::store_observer_ = observer;
+    store_observer_user = user;
+}
+
+void World::notify_store(const char* component, size_t before, bool failed) const {
+    store_observer_(store_observer_user, *this, {component, arena_->used() - before, failed});
+}
 
 Result<World*> World::create(ArenaAllocator& a, uint32_t max_entities) {
     World* w = a.make<World>();
@@ -26,9 +38,10 @@ Result<World*> World::create(ArenaAllocator& a, uint32_t max_entities) {
     return Result<World*>::good(w);
 }
 
-[[noreturn]] void World::store_exhausted(const char* component) const {
+[[noreturn]] void World::store_exhausted(const char* component, size_t before) const {
     PHX_LOG_ERROR("ECS component arena exhausted (%zu/%zu bytes used, max_entities=%u): %s",
                   arena_->used(), arena_->capacity(), unsigned(max_), component);
+    if (store_observer_) notify_store(component, before, true);
     std::exit(EXIT_FAILURE);
 }
 

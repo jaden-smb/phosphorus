@@ -1,14 +1,16 @@
 // tools/phxstudio/project.h — the Studio workspace's headless helpers (unit-tested in the editors
 // suite): what KIND of document a file is (which editor opens it), the repository file tree the
-// Explorer shows, fuzzy matching for quick-open, parsing compiler diagnostics out of build output
+// Explorer shows, fuzzy matching for quick-open, parsing compiler diagnostics and debugger frames
 // (so errors in the Run console jump to the code editor), and the starter content for new
 // documents. Host-only (STL + <filesystem>).
 #ifndef PHX_TOOLS_PHXSTUDIO_PROJECT_H
 #define PHX_TOOLS_PHXSTUDIO_PROJECT_H
 
 #include <algorithm>
+#include <charconv>
 #include <cstdint>
 #include <cstdio>
+#include <functional>
 #include <filesystem>
 #include <string>
 #include <system_error>
@@ -147,6 +149,7 @@ inline bool hidden_entry(const std::string& name, bool dir) {
 class FileTree {
 public:
     std::string root;            // absolute
+    std::function<bool(const std::string&)> can_read; // optional policy for project workspaces
     FileNode top;
 
     void open(const std::string& root_abs) {
@@ -160,10 +163,12 @@ public:
     // (Re)list one directory's entries: folders first, then files, both by name.
     void load(FileNode& n) {
         std::vector<FileNode> old;
+        if (can_read && !can_read(abs(n.path))) { n.kids.clear(); n.loaded = true; return; }
         old.swap(n.kids);
         std::error_code ec;
         for (pfs::directory_iterator it(abs(n.path), ec), end; !ec && it != end; it.increment(ec)) {
             const std::string name = it->path().filename().string();
+            if (can_read && !can_read(it->path().generic_string())) continue;
             const bool dir = it->is_directory(ec);
             if (hidden_entry(name, dir)) continue;
             FileNode k;
@@ -217,17 +222,27 @@ public:
     }
     // Every file under the root (for quick-open), skipping hidden dirs; capped.
     std::vector<std::string> all_files(size_t cap = 20000) const {
+        return scan_files(cap, nullptr);
+    }
+
+    std::vector<std::string> scan_files(size_t cap, std::error_code* error) const {
         std::vector<std::string> out;
         std::error_code ec;
-        pfs::recursive_directory_iterator it(root, pfs::directory_options::skip_permission_denied, ec), end;
+        if (can_read && !can_read(root)) return out;
+        const auto options = error ? pfs::directory_options::none : pfs::directory_options::skip_permission_denied;
+        pfs::recursive_directory_iterator it(root, options, ec), end;
         for (; !ec && it != end && out.size() < cap; it.increment(ec)) {
             const std::string name = it->path().filename().string();
+            if (can_read && !can_read(it->path().generic_string())) {
+                it.disable_recursion_pending();
+                continue;
+            }
             const bool dir = it->is_directory(ec);
             if (hidden_entry(name, dir)) { if (dir) it.disable_recursion_pending(); continue; }
             if (dir) continue;
-            std::string rel = pfs::relative(it->path(), root, ec).generic_string();
-            if (!ec) out.push_back(rel);
+            out.push_back(it->path().lexically_relative(root).generic_string());
         }
+        if (error) *error = ec;
         std::sort(out.begin(), out.end());
         return out;
     }
@@ -316,6 +331,24 @@ inline bool parse_diag(const std::string& line, Diag& d) {
     d.file = file; d.line = ln; d.col = col; d.severity = sev;
     d.msg = rest.substr(skip);
     while (!d.msg.empty() && d.msg[0] == ' ') d.msg.erase(0, 1);
+    return true;
+}
+
+// GDB backtrace frames with source info end in " at path:line". Frames that
+// only name a shared library or have no symbols are not source links.
+inline bool parse_gdb_frame(const std::string& text, Diag& d) {
+    if (text.empty() || text.front() != '#') return false;
+    const size_t frame_end = text.find_first_not_of("0123456789", 1);
+    if (frame_end == 1 || frame_end == std::string::npos || text[frame_end] != ' ') return false;
+    const size_t at = text.rfind(" at ");
+    const size_t colon = text.rfind(':');
+    if (at == std::string::npos || at <= frame_end || colon == std::string::npos || colon <= at + 4)
+        return false;
+    int line = 0;
+    const char* end = text.data() + text.size();
+    const auto number = std::from_chars(text.data() + colon + 1, end, line);
+    if (number.ec != std::errc{} || number.ptr != end || line <= 0) return false;
+    d = {text.substr(at + 4, colon - at - 4), line, 0, 0, {}};
     return true;
 }
 

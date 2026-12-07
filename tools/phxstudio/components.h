@@ -2,6 +2,7 @@
 // Studio sees them, and how the table editor's prefab inspector applies one to a prefab record.
 // `make game` writes <project>/build/components.json from the built game itself (the engine's
 // desktop entry, PHX_DUMP_COMPONENTS); this parses it. Headless, unit-tested in the editors suite.
+// Before a project exports one, Studio uses the engine's stock behaviour schema.
 //
 // On a prefab record, component C with field f is: C's name in the record's `components` column
 // (space separated, "Enemy Coin"), plus a column `C_f` holding the value (the level loader reads
@@ -11,8 +12,11 @@
 
 #include "json.h"                  // tools/phxpack
 #include "../phxentity/editor.h"   // BinDoc
+#include "phx/runtime/behaviours.h"
+#include "phx/runtime/field_schema.h"
 
 #include <algorithm>
+#include <initializer_list>
 #include <string>
 #include <utility>
 #include <vector>
@@ -20,7 +24,17 @@
 namespace phxstudio {
 
 struct CompSchema {
-    struct Field { std::string name, type; double def = 0; };   // type: i8 u8 i16 u16 i32 u32 bool scalar hash
+    struct Field {
+        std::string name, type;  // i8 u8 i16 u16 i32 u32 bool scalar hash
+        double def = 0;
+        bool hash_default = true;  // older exports don't distinguish an unnamed C++ default from zero
+
+        std::string default_text() const {
+            if (type == "hash") return "";
+            if (type == "scalar") return phxtool::BinDoc::fmt_float(def);
+            return std::to_string(int64_t(def));
+        }
+    };
     struct Comp  { std::string name; std::vector<Field> fields; };
     std::vector<Comp> comps;
 
@@ -41,6 +55,8 @@ struct CompSchema {
                     fl.name = f.str_at("name");
                     fl.type = f.str_at("type");
                     if (const phxtool::JsonValue* d = f.find("default")) fl.def = d->type == phxtool::JsonValue::Bool ? (d->boolean ? 1 : 0) : d->as_num();
+                    if (const auto* d = f.find("has_default"); d && d->type == phxtool::JsonValue::Bool)
+                        fl.hash_default = d->boolean;
                     if (!fl.name.empty()) comp.fields.push_back(fl);
                 }
             out.comps.push_back(comp);
@@ -52,6 +68,33 @@ struct CompSchema {
         return nullptr;
     }
 };
+
+namespace component_detail {
+template <class T>
+CompSchema::Comp stock_component(const char* name, std::initializer_list<phx::FieldInfo> fields) {
+    const T defaults{};
+    CompSchema::Comp component{name, {}};
+    component.fields.reserve(fields.size());
+    for (const auto& f : fields) {
+        const double value = phx::schema_detail::default_of(f, &defaults);
+        const bool hash = f.type == phx::FieldType::Hash;
+        component.fields.push_back({f.name, phx::schema_detail::type_name(f.type), hash ? 0 : value, !hash || value != 0});
+    }
+    return component;
+}
+} // namespace component_detail
+
+inline const CompSchema& stock_component_schema() {
+    static const CompSchema schema = [] {
+        using namespace phx;
+        CompSchema result;
+#define PHX_ADD_STOCK_SCHEMA(T, ...) result.comps.push_back(component_detail::stock_component<T>(#T, {__VA_ARGS__}))
+        PHX_STOCK_BEHAVIOUR_COMPONENTS(PHX_ADD_STOCK_SCHEMA)
+#undef PHX_ADD_STOCK_SCHEMA
+        return result;
+    }();
+    return schema;
+}
 
 // The phxbin column type that holds a reflected field (scalar is authored as a decimal, a hash as
 // the text it is the hash of; bool as 0/1).
@@ -93,8 +136,28 @@ inline bool record_has_component(const phxtool::BinDoc& d, size_t rec, const std
     return false;
 }
 
-// Turn component `c` on or off for record `rec`. New columns get defaults on all records
-// using `c`; existing columns get defaults only in unset cells on the newly enabled record.
+inline size_t component_field_index(const phxtool::BinDoc& d, const std::string& column) {
+    for (size_t i = 0; i < d.fields.size(); ++i) if (d.fields[i].name == column) return i;
+    return d.fields.size();
+}
+
+// Numeric phxbin columns are dense after baking. Populate only missing cells of records that
+// use the component before writing a value, so introducing a column cannot replace C++ defaults
+// with baked zeroes. For hashes, an empty string keeps the C++ default.
+inline size_t ensure_component_field(phxtool::BinDoc& d, const CompSchema::Comp& c,
+                                     const CompSchema::Field& f, const std::string& column) {
+    const size_t fi = component_field_index(d, column);
+    if (fi == d.fields.size() && !d.add_field(column, comp_column_type(f.type))) return fi;
+    if (f.type != "hash") {
+        const std::string value = f.default_text();
+        for (size_t r = 0; r < d.records.size(); ++r)
+            if (!d.has_cell(r, fi) && record_has_component(d, r, c.name)) d.set_cell_text(r, fi, value);
+    }
+    return fi;
+}
+
+// Turn component `c` on or off for record `rec`. Enabling fills missing numeric defaults
+// for every record using it.
 // Turning off preserves the columns and authored values. False when nothing changed.
 inline bool set_record_component(phxtool::BinDoc& d, size_t rec, const CompSchema::Comp& c, bool on) {
     if (rec >= d.records.size() || record_has_component(d, rec, c.name) == on) return false;
@@ -112,23 +175,7 @@ inline bool set_record_component(phxtool::BinDoc& d, size_t rec, const CompSchem
     d.set_str(rec, cf, cell);
     if (!on) return true;
 
-    std::vector<std::pair<size_t, std::string>> new_defaults;
-    for (const CompSchema::Field& f : c.fields) {
-        const std::string col = comp_column(c.name, f.name);
-        size_t fi = 0;
-        while (fi < d.fields.size() && d.fields[fi].name != col) ++fi;
-        const bool added = fi == d.fields.size();
-        if (added && !d.add_field(col, comp_column_type(f.type))) continue;
-        if (d.field_is_str(fi) || (!added && d.has_cell(rec, fi))) continue;
-        // Hash defaults have no author text in the schema; leave them unset.
-        std::string value = f.type == "scalar" ? phxtool::BinDoc::fmt_float(f.def) : std::to_string(int64_t(f.def));
-        if (added) new_defaults.emplace_back(fi, std::move(value));
-        else d.set_cell_text(rec, fi, value);
-    }
-    if (!new_defaults.empty())
-        for (size_t r = 0; r < d.records.size(); ++r)
-            if (record_has_component(d, r, c.name))
-                for (const auto& [fi, value] : new_defaults) d.set_cell_text(r, fi, value);
+    for (const auto& f : c.fields) ensure_component_field(d, c, f, comp_column(c.name, f.name));
     return true;
 }
 

@@ -62,6 +62,39 @@ bool merge_intermediate(phxtool::BundleWriter& w, const std::string& in, int tar
     return true;
 }
 
+bool input_fingerprint(const std::string& path, uint32_t& crc, uint32_t& size) {
+    using namespace phxtool;
+    if (!ends_with(path, ".tmj")) return file_crc32(path, crc, size);
+    std::vector<uint8_t> bytes;
+    if (!read_file(path, bytes)) return false;
+    uint32_t state = phx::crc32(bytes.data(), bytes.size());
+    size = uint32_t(bytes.size());
+
+    JsonValue map;
+    std::string why;
+    if (!JsonParser::parse(std::string(bytes.begin(), bytes.end()), map, &why)) {
+        std::fprintf(stderr, "phx: bad Tiled map '%s': invalid JSON: %s\n", path.c_str(), why.c_str());
+        return false;
+    }
+    if (const JsonValue* tilesets = map.find("tilesets"); tilesets && tilesets->is_arr() && !tilesets->arr.empty()) {
+        const JsonValue& atlas = tilesets->arr.front();
+        const std::string sidecar = tiled_map_collision_path(path, atlas.str_at("image"), tiled_tileset_name(atlas));
+        std::optional<std::string> source;
+        if (!tiled_read_collision_source(sidecar, source, &why)) {
+            std::fprintf(stderr, "phx: bad Tiled map '%s': %s\n", path.c_str(), why.c_str());
+            return false;
+        }
+        if (source) {
+            constexpr uint8_t boundary = 0xFF;
+            state = phx::crc32(&boundary, 1, state);
+            state = phx::crc32(source->data(), source->size(), state);
+            size += 1 + uint32_t(source->size());
+        }
+    }
+    crc = phx::crc32_finish(state);
+    return true;
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -115,7 +148,7 @@ int main(int argc, char** argv) {
     std::vector<CurInput> cur(inputs.size());
     for (size_t i = 0; i < inputs.size(); ++i) {
         cur[i].path = inputs[i];
-        if (!phxtool::file_crc32(inputs[i], cur[i].crc, cur[i].size)) {
+        if (!input_fingerprint(inputs[i], cur[i].crc, cur[i].size)) {
             std::fprintf(stderr, "phxpack: cannot read '%s'\n", inputs[i].c_str());
             return 1;
         }

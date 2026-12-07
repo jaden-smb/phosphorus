@@ -13,6 +13,7 @@
 #include "phx/platform/platform.h"
 #include "phx/platform/gfx_soft.h"
 #include "phx/platform/desktop.h"
+#include "../keyboard_bindings.h"
 
 #include <SDL.h>
 #if defined(PHX_HAVE_GL)
@@ -34,10 +35,12 @@ extern "C" void phx_sdl_audio_stop(void);
 
 namespace {
 
-// Canonical phx button bit order — MUST match phx::Button in engine/input (Up=0 .. Select=11).
-enum Btn : uint32_t {
-    B_UP = 0, B_DOWN, B_LEFT, B_RIGHT, B_A, B_B, B_X, B_Y, B_L, B_R, B_START, B_SELECT
-};
+using namespace phx::desktop_detail;
+static_assert(int(SDL_SCANCODE_A) == LetterA && int(SDL_SCANCODE_RETURN) == Enter &&
+              int(SDL_SCANCODE_UP) == Up && int(SDL_SCANCODE_KP_1) == Keypad1 &&
+              int(SDL_SCANCODE_RGUI) == RightGui && int(SDL_NUM_SCANCODES) >= int(kKeyCount),
+              "keyboard bindings use SDL's USB HID scancode numbering");
+KeyboardBindings g_key_bindings;
 
 // Window is g_scale× the logical framebuffer for visibility. 3× unless a desktop tool picks
 // another integer scale BEFORE init via phx_sdl_set_window_scale() (games never do).
@@ -151,6 +154,7 @@ int sdl_init(const phx_platform_desc* desc) {
         std::fprintf(stderr, "[phx.sdl] SDL_Init failed: %s\n", SDL_GetError());
         return 1;
     }
+    g_key_bindings.boot();
     const char* title = desc->title ? desc->title : "Phosphorus Engine";
 
 #if defined(PHX_HAVE_GL)
@@ -372,21 +376,8 @@ void SDLCALL sdl_audio_trampoline(void* userdata, Uint8* stream, int len) {
 
 void sdl_poll_input(phx_input_raw* out) {
     std::memset(out, 0, sizeof(*out));
-    const Uint8* k = SDL_GetKeyboardState(nullptr);
-    uint32_t b = 0;
+    uint32_t b = g_key_bindings.buttons(SDL_GetKeyboardState(nullptr));
     auto set = [&](Btn bit, bool on) { if (on) b |= (1u << uint32_t(bit)); };
-    set(B_UP,    k[SDL_SCANCODE_UP]    || k[SDL_SCANCODE_W]);
-    set(B_DOWN,  k[SDL_SCANCODE_DOWN]  || k[SDL_SCANCODE_S]);
-    set(B_LEFT,  k[SDL_SCANCODE_LEFT]  || k[SDL_SCANCODE_A]);
-    set(B_RIGHT, k[SDL_SCANCODE_RIGHT] || k[SDL_SCANCODE_D]);
-    set(B_A,     k[SDL_SCANCODE_Z]     || k[SDL_SCANCODE_SPACE]);
-    set(B_B,     k[SDL_SCANCODE_X]);
-    set(B_X,     k[SDL_SCANCODE_C]);
-    set(B_Y,     k[SDL_SCANCODE_V]);
-    set(B_L,     k[SDL_SCANCODE_Q]);
-    set(B_R,     k[SDL_SCANCODE_E]);
-    set(B_START, k[SDL_SCANCODE_RETURN]);
-    set(B_SELECT,k[SDL_SCANCODE_RSHIFT] || k[SDL_SCANCODE_TAB]);
 
     // Game controller: OR'd with the keyboard (both always live; no mode switch). Face
     // buttons map by POSITION (SDL's A = south), matching the console layouts the canonical
@@ -498,8 +489,8 @@ extern "C" void phx_sdl_set_window_scale(int scale) {
 }
 
 // --- desktop extension (phx/platform/desktop.h) ----------------------------------------------
-// Tool-only: events beyond the 12 canonical buttons, a resizable framebuffer, clipboard, cursor.
-// Games never call any of it, so their window/input behaviour is byte-for-byte unchanged.
+// Tool events and window services, plus the desktop keyboard configuration.
+extern "C" int phx_desktop_load_key_bindings(const char* path) { return g_key_bindings.load(path); }
 extern "C" int phx_desktop_available(void) { return g.win ? 1 : 0; }
 
 extern "C" int phx_desktop_poll(phx_desktop_event* out) {

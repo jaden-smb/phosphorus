@@ -20,6 +20,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -400,12 +401,19 @@ public:
     size_t undo_depth() const { return undo_.size(); }
     size_t redo_depth() const { return redo_.size(); }
 
-    // Shortest decimal that round-trips through f32 (JSON has no float precision notion).
+    // Shortest significant digits that round-trip through f32. Prefer decimal notation in
+    // the usual editing range (e.g. 30.0 rather than 3e+01).
     static std::string fmt_float(double v) {
         char b[48];
-        for (int p = 1; p <= 9; ++p) {
-            std::snprintf(b, sizeof(b), "%.*g", p, v);
+        int precision = 1;
+        for (; precision <= 9; ++precision) {
+            std::snprintf(b, sizeof(b), "%.*g", precision, v);
             if (float(std::strtod(b, nullptr)) == float(v)) break;
+        }
+        if (const char* e = std::strchr(b, 'e')) {
+            const int exponent = std::atoi(e + 1);
+            if (exponent >= -4 && exponent < 7)
+                std::snprintf(b, sizeof(b), "%.*f", std::max(0, precision - 1 - exponent), v);
         }
         std::string s = b;
         if (s.find_first_of(".eEn") == std::string::npos) s += ".0";   // keep it visibly a float

@@ -105,7 +105,8 @@ target_include_directories(it_platformer PRIVATE ${CMAKE_SOURCE_DIR}/engine/reso
 target_sources(it_editors PRIVATE
   ${CMAKE_SOURCE_DIR}/tools/common/ttf_text.cpp
   ${CMAKE_SOURCE_DIR}/tools/phxstudio/ed_map.cpp
-  ${CMAKE_SOURCE_DIR}/tools/phxstudio/ed_sprite.cpp)
+  ${CMAKE_SOURCE_DIR}/tools/phxstudio/ed_sprite.cpp
+  ${CMAKE_SOURCE_DIR}/tools/phxstudio/ed_table.cpp)
 
 # Same deal for Emberwing: the test drives the real EmberwingGame, so its systems/scenes TUs
 # (the rest of the example is header-only) must be compiled in too. Mirrors `EMBERWING_SRC` in

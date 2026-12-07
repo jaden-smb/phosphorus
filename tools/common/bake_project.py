@@ -11,6 +11,7 @@ converters `make check` covers on every author file it finds, then the assembler
     phxbin table .json      -> phxbin     (+ a generated header in build/gen/<name>.gen.h)
     .dlg                    -> baked directly by phxpack (conversations: no other files to follow)
     any other .png          -> baked directly by phxpack (tilesets, portraits, UI art)
+    .png.phxflags           -> read by phxtile alongside the referenced tileset PNG
 
 Output: <project>/build/<slug>.phxp (tier 2, PC) or <slug>.t<N>.phxp for --tier 0/1. Asset names
 are the file stems ("hero"_hash is assets/hero.sprdef). Used by `make game-assets PROJECT=...`.
@@ -126,6 +127,8 @@ def main():
         for p in files:
             stem, ext = os.path.splitext(os.path.basename(p))
             ext = ext.lower()
+            if ext == ".phxflags" and stem.lower().endswith(".png"):
+                continue  # Not an asset on its own; the converter resolves it from the map.
             kind, converter, output_ext = {
                 ".sprdef": ("Sprite", "phxsprite", ".phxspr"),
                 ".font": ("Font", "phxsprite", ".phxspr"),

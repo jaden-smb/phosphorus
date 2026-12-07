@@ -153,6 +153,8 @@ int App::run(Game* game) {
     if (dev_.stop) dev_.stop(dev_.user, *this);
     game->on_stop(*this);
     if (audio_.stop_) audio_.stop_(audio_);   // silence the device before its state goes away
+    peaks_.arena_used = max2<uint64_t>(peaks_.arena_used, mem_->used());
+    peaks_.arena_capacity = mem_->total_capacity();
     audio_.detach();
     plat_->shutdown();
     MemoryRoot::shutdown(mem_);

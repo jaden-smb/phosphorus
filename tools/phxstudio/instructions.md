@@ -18,6 +18,10 @@ changed, and the engine's own sources are out of reach. Engine maintainers start
 | **Assets** (Ctrl+2) | The project's bundles (every `.phxp` with `--engine-dev`), validated the way `ResourceCache::mount()` validates it. Live previews: textures re-encoded per render tier, animated sprite clips, tilemaps through the real parallax path, sounds on the real mixer, spawn tables and blob hex. **Edit source** opens the file an asset was baked from, and **bake** rebakes the project and reloads. |
 | **Budget** (Ctrl+4, projects) | **budgets** / **profiler** at the top right switch the view. **Profiler**: the frame timings of a **Profile** run (Play with `PHX_TRACE=build/trace.csv`). It shows a graph of every frame's update, render and present time against the step budget, and how many frames did more **work** (update + render) than the step; present is left out because it holds the vsync wait. It also shows avg / p50 / p95 / max per phase and the frames with the most work (hover the graph for any frame). **Budgets**: what the game **uses** on each target against what the target **allows**, measured. **Measure budgets** runs `make project-budget`: it bakes every tier, then runs the game headlessly as PC, GBA (fixed-point, on the PPU model, at the GBA budget) and PSP for 30 s of scripted play. Each target gets a card: memory (the arena), peak entities, sprites per frame (and any the target dropped), frame scratch, the engine warnings and errors logged, and the bundle (the GBA: ROM size against the 32 MB cartridge, and textures that won't store as 4bpp tiles), plus the biggest assets. Green is fine, yellow is over 90%, red is over. It flags reports older than the assets or code. The GBA memory figure is measured on the host, whose 64-bit pointers make it a little higher than on the console. |
 | **Run** (Ctrl+3 in a project) | The project's launches from its `phxproject.json`: Play, Build, Bake, tests, console builds. With `--engine-dev`: the engine's games, editors, gates (`check`, `determinism`, `sanitize`, ...), every `make check` suite as a pass/fail chip, and its console builds. Output streams into a colour-coded console. **Compiler errors are links**: click one to open the file at that line. |
+| **Problems** (Ctrl+5, projects) | Unresolved names and dialogue diagnostics in saved author files. Click a row to open its source, or **Rescan** after external edits. |
+
+The Run console defaults to **Summary**: launch results, warnings, and errors. Use **raw**
+to see the full retained output, including compiler commands and bake details.
 
 Everything the editors write is an ordinary **author file** that the bake reads: `.png`, `.sprdef`
 or sprite `.json`, Tiled `.tmj`, phxbin `.json`, and source code. The Studio never writes a
@@ -31,6 +35,8 @@ checkout are projects (`examples/emberwing`, `examples/platformer`, `examples/mi
 complete game (`src/main.cpp`), a hero sprite, a tileset and a level, all ready to Play. Start the
 Studio with `--project DIR`, or pick one from the project picker it shows otherwise (recent
 projects + the examples). **File > Open / Close project** switches.
+New projects default to the **Phosphorus** folder in your Documents directory when available.
+Use **Browse…** to choose a different parent folder; the project gets its own subfolder there.
 
 **What the Studio can touch while a project is open** (enforced in one place,
 `projectdoc.h: AccessPolicy`, and tested in `make editors`):
@@ -71,6 +77,7 @@ design: they are the project's own build configuration and run whatever they say
 | `source` | project-relative source roots (default `["src"]`); generic builds recursively compile `.cpp` files only beneath these roots, deduplicate overlapping roots, skip symlinks and `build`, `dist`, VCS/cache directories. Nested paths and multiple roots are supported; each root is also an include directory. Roots must remain inside the project. |
 | `assets` | folders `make game-assets` bakes (default `["assets"]`); an explicit empty array means no assets, not a fallback to `assets/`. |
 | `bundles` | extra `.phxp` files for the Assets view, relative to the project (it always lists the project's own `*.phxp` and `build/*.phxp`) |
+| `collision_layers` | up to 16 collision display names, indexed by bit number. Empty entries leave that bit unnamed. |
 | `launches[]` | the Run view: `label`, `command`, `group` (`play`, `build`, `test`, `console`, `tool`), `blurb` (status-bar help), `needs` (tools that must be installed; the launch is greyed out without them; `$VAR` is filled from the environment, with `$DEVKITPRO` = `/opt/devkitpro` and `$DEVKITARM` = `$DEVKITPRO/devkitARM` by default), `windowed` (it opens its own window) |
 
 Older generated projects remain valid: without `id`, a listed `build/<id>.phxp` supplies
@@ -103,8 +110,21 @@ make game-export PROJECT=path/to/project [EXPORT=pc|gba|psp]   # a folder + .zip
 make project-budget PROJECT=path/to/project [BUDGET_FRAMES=1800]  # measure it as PC, GBA and PSP (the Budget view)
 ```
 
+After a successful **Build**, Studio queues **Measure budgets** when the project offers that launch.
+Each target's card warns when arena use exceeds 80%. Scroll the card to see each ECS component
+store's committed bytes, including alignment. A store that exhausts the arena is marked **failed**;
+its partial cost and the arena usage at failure are kept, and the other targets are still measured.
+
 New asset and code dialogs start in the first declared asset or source folder unless a folder is
 selected in the Explorer.
+
+Studio scans saved author data before **Play** and **Export**. Problems opens when the scan
+finds an issue. Play still runs for debugging; Export does not start while there are errors.
+Warnings alone do not block Export (for example, a typed map object without a prefab can be
+an intentional spawn marker). Generic projects use their declared asset folders, not staged
+copies or stale bundles. Save edits before checking. The scan does not analyze gameplay code or
+predict assets generated by custom build commands. For a custom export launch, set its group
+to `export` or start its label with “Export”.
 
 **Exporting** (Run > **Export for PC / GBA / PSP**, or `make game-export`) makes what you hand to
 players, in `<project>/dist/`:
@@ -160,21 +180,25 @@ when you collect a coin. Nothing starts until the first sound, so a silent game 
 - **Spike tiles** are hazard tiles in the map.
 - **Text** uses `assets/font.png`, a 16-column 8×8 ASCII sheet.
 
-`src/main.cpp` only runs the flow; your own rules go around `flow.update()`.
+`src/main.cpp` runs the flow and shows a pause/resume hint with its render callback.
+Add your own rules around `flow.update()` and your own HUD in the callback, reusing `flow.font()`.
 
 **The game flow** (`phx/runtime/flow.h`): `assets/flow.json` is a table, one row per screen,
 edited in the table editor.
+Use **Enter**, double-click, or the record inspector to choose a screen kind, map, next screen,
+music, or conversation. **F2** still allows manual names. A blank choice keeps the runtime default.
 
 | Column | Meaning |
 |---|---|
 | `name` | the screen's name |
-| `kind` | `title`, `level` or `end` |
+| `kind` | `title`, `level`, `talk` or `end` |
 | `map` | a level's tilemap |
 | `text` | the lines a title or end screen shows (`\|` breaks a line), or a level's opening banner |
 | `next` | the screen after (default: the next row) |
 | `lives` | deaths before the screen called `gameover` (0 = no limit) |
 | `counter`, `label` | the HUD's counter and caption |
 | `music` | a sound to loop |
+| `dialogue` | conversation for a talk screen (defaults to the screen's name) |
 
 How screens chain:
 - START (or A) leaves a title.
@@ -204,6 +228,11 @@ properties.
 "The player" is the first `PlatformerController`. A contact needs the two colliders' layers
 and masks to match (the player's `mask` includes the others' `layer`s). Game code reads
 `behaviours.counter("coins"_hash)`, `behaviours.hits()` and `behaviours.exit()`.
+
+In **File > Settings > Collision**, name the bits used by prefab `layer` (membership) and `mask`
+(what it contacts). In the prefab grid, press **Enter** to select named bits; **F2** keeps numeric
+editing. A map spawn's integer `layer` or `mask` override uses the same picker. Renaming a bit
+does not change any prefab, spawn, or runtime mask value.
 
 **GBA ROM** and **PSP EBOOT** in a new project's Run view are `play-gba` and `play-psp`. A project
 made before a launch existed (Export, Measure budgets) still gets it: the Studio adds any standard
@@ -275,6 +304,18 @@ are kept per project in `~/.config/phxstudio/session-*.txt`, and the recent proj
 
 ### Changing existing assets
 
+Right-click an Explorer folder or file to **Import asset here**, or choose **Import asset** from
+the Explorer's + menu. Import copies one author file without overwriting anything. Its source must
+be readable under the project policy: stage external downloads inside the project (outside the
+bake folders) first. If the file uses a sheet or other dependencies, bring those in separately and
+check their paths.
+
+Right-click an author asset for **Rename asset** or **Delete asset**. Both show a scrollable
+**Used by** list from saved flow, prefab, map, spawn, dialogue, sprite and font data. Save or close
+edited tabs first. Rename keeps the extension; neither action rewrites references. Copy the list
+to update references by hand. The list does not cover game code or custom build logic, and a
+rename or deletion only affects the next bake, not existing bundles.
+
 Everything you make stays editable. Open it from the Explorer, or select it in the **Assets**
 view and click **edit source** (or double-click the asset) to open the file it was baked from:
 
@@ -337,6 +378,11 @@ New and reopened sheets fit the canvas; zoom in for individual pixels on large s
   outlined red).
 - **Colour tab**: hex field, RGB sliders, hue strip, and palettes: this image's colours, DB16,
   PICO-8, Game Boy or Ember. Right-click a swatch to set the secondary colour.
+- **AABB tab**: choose a prefab that uses the sprite, then drag the centered collider's handles
+  or edit its width and height. **Ctrl+S** saves the prefab, not the sprite's frame size. Close
+  the prefab table before editing from this tab. If a `w` or `h` column is absent, the collider
+  uses the sprite size for that axis; add the numeric column in the prefab table to override it.
+  Per-spawn collider overrides remain unchanged.
 - **Clips tab** (sprite defs): frame size and the clip list (add, delete, reorder). For each clip:
   name, first frame, count, fps and loop. Warnings flag anything the bake would reject
   (a clip past the last frame, fps 0, a sheet that isn't a whole number of frames, a transition
@@ -383,6 +429,9 @@ New and reopened maps fit the canvas, even if they are wider than the view at 1�
   that tile. **tileset** opens the whole image. Right-click also sets the tile's collision, as do
   the none / solid / one-way / hazard buttons. Open maps redraw with the new art as soon as the
   tileset PNG is saved.
+  Collision edits on a linked PNG are shared by maps that use the same image and tile size, in
+  Studio and at bake time. Keep the PNG's `.phxflags` sidecar alongside it. Maps without shared
+  flags still use their embedded Tiled collision properties.
 - **A map without a tileset image** draws swatch colours. **create tileset…** (Tiles or Map tab)
   writes a PNG of cols × rows tiles next to the map, optionally starting from the swatch colours,
   links it to the map, and opens it for painting.
@@ -392,9 +441,10 @@ New and reopened maps fit the canvas, even if they are wider than the view at 1�
 - **Spawns tab**: the type to place comes from every prefab table's name column in the project, plus
   player/coin/enemy/spike and the map's own types. It lists the spawns and has an inspector for
   name, type, x/y and w/h.
-- **Spawn properties** (the inspector's PROPERTIES section, **+ property**): values that belong to
-  this one placed spawn, saved as Tiled custom properties. Each has a name, a type (int, float,
-  bool or string) and a value, and × removes it.
+- **Spawn properties** (the inspector's PROPERTIES section): after Run > Build, attached component
+  fields appear by name, such as `Stompable_score`. Click the value to override it for this spawn;
+  the reset icon removes the override and inherits from the prefab again. **+ property** still adds
+  arbitrary Tiled properties with a name, type (int, float, bool or string) and value; × removes them.
   - A property named like a prefab column (`w`, `h`, `sprite`, `clip`, `body`, `layer`, `mask`,
     `z`, `collide`) **overrides** that column for this spawn only: one bigger coin, one enemy with
     a different sprite.
@@ -425,9 +475,10 @@ column, else 60. `get_str` and `get_hash` do the same for text.
   it. A type with no sprite keeps a coloured marker. Edits to the sprite or the prefab table show
   within a couple of seconds.
 - **Play from here** (▶, Shift+F5) saves the map and runs the project's **Play** launch with
-  `PHX_PLAY_FROM=x,y`. The engine's desktop entry starts the player there, and makes it the
-  respawn point. It works with any game that uses the stock behaviours; a game of its own calls
-  `set_start_override` itself.
+  the map's asset name (`PHX_PLAY_FROM_MAP`) and pixel coordinates (`PHX_PLAY_FROM=x,y`).
+  A game using `GameFlow` skips to the first level row that uses the open map, even if it is
+  later in the flow. The chosen point is also the player's initial respawn point. If the map
+  isn't in the flow, the game starts normally and logs a warning.
 - **Map tab**: size (resize with an anchor; spawns move with it), the tileset name (the texture the
   bake references), and the tileset image (saved as Tiled's `image`, so Tiled opens the map with
   its art too).
@@ -465,12 +516,15 @@ shows the prefab vocabulary (the `type`/`name` column), duplicate names, and the
 
   Field types are 8/16/32-bit ints, bool, `scalar` (entered as a decimal) and `NameHash` names
   (`PHX_FIELD_HASH`, entered as text).
-- **How the Studio learns them.** Run > **Build** makes the game write its components to
-  `build/components.json`, and this section lists them.
+- **How Studio learns them.** The stock behaviours and their defaults are available before the
+  first build. Run > **Build** exports `build/components.json`, which replaces the built-in list
+  and includes the game's own reflected components.
 - **Adding one to a prefab.** Tick a component to add it: its name goes into the record's
   `components` column. New field columns get C++ defaults on every prefab that uses the
-  component. Other prefabs' cells stay blank. Unticking and re-ticking keeps values you've
-  already set; edit them in the Record inspector.
+  component. Other prefabs' cells stay blank. Unticking and re-ticking keeps values you've set.
+  Click any field value in **Components** to override it without adding a column by hand. The
+  reset icon restores the C++ default. Hash fields show **C++ default** if the game has a nonzero
+  default name whose text isn't known; enter `<none>` to set the hash to zero instead of inheriting.
 - **In the game.** The level attaches `Enemy` to every entity spawned from that prefab, filled
   from those columns. A placed spawn's property `Enemy_range` overrides the value for that one
   spawn. Code reads it with `world.get<Enemy>(entity)`.
@@ -517,7 +571,7 @@ screens and HUD use (`load_font(r, *res, "font"_hash, font)`).
   opaque width + `spacing`, `space` for empty cells) or fixed (`advance`), and the line height.
 - **Sample**: type any text to see it laid out as `phx::UI` will draw it, with its width in pixels.
 
-**New font** (Explorer or welcome page) writes a 128×48 sheet of 8×8 cells with a 5×7 ASCII font
+**File > New font** (also in the Explorer and welcome page) writes a 128×48 sheet of 8×8 cells with a 5×7 ASCII font
 to repaint, plus its `.font`. To use a font made elsewhere, export it as a BMFont **text** `.fnt`
 plus PNG into `assets/`; the bake reads it the same way. TrueType files are not converted.
 
@@ -646,7 +700,7 @@ ASAN_OPTIONS=detect_leaks=0 ./build/asan/phxstudio --project mygame --script "op
 
 ## Settings
 
-**File > Settings** has two tabs:
+**File > Settings** has these tabs:
 - **Studio**: the UI scale (Ctrl+= / Ctrl+- also change it, and the Studio remembers it), whether
   to reopen the last session's documents, and where the console SDKs and emulators live
   (`DEVKITPRO`, `DEVKITARM`, `PSPDEV`, mGBA, PPSSPP). Those become environment variables for every
@@ -658,13 +712,16 @@ ASAN_OPTIONS=detect_leaks=0 ./build/asan/phxstudio --project mygame --script "op
   the shell command, the blurb, and the tools it needs. Saving writes `phxproject.json` and
   refreshes the Run view. A standard launch you delete comes back, because the Studio adds any
   standard launch a project lacks.
+- **Collision** (with a project open): names the 16 collision bits. The prefab and spawn pickers
+  show each bit's hexadecimal value, including unnamed bits.
 
 ## Debugging a crash
 
 **Debug** in the Run view (`make game-debug PROJECT=...`) plays the game under **gdb**. The
-default host build keeps asserts on and `-g`. When the game crashes, every thread's backtrace
-prints in the log, and the `file:line` frames are links. Install gdb first: MSYS2
-`pacman -S mingw-w64-ucrt-x86_64-gdb`, or your Linux package manager.
+default host build keeps asserts on and `-g`. If the game crashes, the launch shows **FAIL**,
+and every thread's backtrace is printed in the log. In **Summary**, click a frame with an
+accessible `file:line` to open it in the editor; **raw** shows the full trace. Install gdb first:
+MSYS2 `pacman -S mingw-w64-ucrt-x86_64-gdb`, or your Linux package manager.
 
 ## Developer tools in the running game
 

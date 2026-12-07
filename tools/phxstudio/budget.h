@@ -18,6 +18,7 @@
 namespace phxstudio {
 
 struct BudgetReport {
+    struct Store { std::string name; uint64_t bytes; bool failed; };
     bool ok = false;
     std::string target, title;
     uint64_t frames = 0;
@@ -27,19 +28,25 @@ struct BudgetReport {
     uint64_t sprites_peak = 0, sprites_max = 0, sprites_dropped = 0;
     uint64_t sounds = 0, channels = 0;
     uint64_t warnings = 0, errors = 0;
+    std::vector<Store> stores;
+
+    bool ecs_exhausted() const { return !stores.empty() && stores.front().failed; }
 
     static bool parse(const std::string& text, BudgetReport& out) {
         out = BudgetReport{};
         phxtool::JsonValue r;
         if (!phxtool::JsonParser::parse(text, r) || !r.is_obj() || !r.find("budget")) return false;
+        auto number = [](const phxtool::JsonValue* v) -> uint64_t {
+            const double n = v ? v->as_num() : 0;
+            return n > 0 && n < 0x1p64 ? uint64_t(n) : 0;
+        };
         auto num = [&](const char* obj, const char* key) -> uint64_t {
-            const phxtool::JsonValue* o = r.find(obj);
-            const phxtool::JsonValue* v = o ? o->find(key) : nullptr;
-            return v && v->as_num(0) > 0 ? uint64_t(v->as_num(0)) : 0;
+            const auto* o = r.find(obj);
+            return number(o ? o->find(key) : nullptr);
         };
         out.target = r.str_at("target");
         out.title = r.str_at("title");
-        if (const phxtool::JsonValue* f = r.find("frames")) out.frames = uint64_t(std::max(0.0, f->as_num(0)));
+        out.frames = number(r.find("frames"));
         out.arena_used = num("arena", "used");          out.arena_cap = num("arena", "capacity");
         out.scratch_peak = num("frame_scratch", "peak"); out.scratch_cap = num("frame_scratch", "capacity");
         out.ents_peak = num("entities", "peak");        out.ents_max = num("entities", "max");
@@ -47,6 +54,17 @@ struct BudgetReport {
         out.sprites_dropped = num("sprites", "dropped");
         out.sounds = num("audio", "sounds");            out.channels = num("audio", "channels");
         out.warnings = num("log", "warnings");          out.errors = num("log", "errors");
+        if (const auto* ecs = r.find("ecs")) {
+            if (const auto* stores = ecs->find("stores"); stores && stores->is_arr())
+                for (const auto& s : stores->arr) {
+                    const auto& name = s.str_at("name");
+                    const auto* failed = s.find("failed");
+                    if (!name.empty()) out.stores.push_back({name, number(s.find("bytes")), failed && failed->as_bool()});
+                }
+            std::stable_sort(out.stores.begin(), out.stores.end(), [](const Store& a, const Store& b) {
+                return a.failed != b.failed ? a.failed : a.bytes > b.bytes;
+            });
+        }
         out.ok = true;
         return true;
     }
@@ -96,6 +114,14 @@ inline Level level_of(uint64_t used, uint64_t limit) {
     return used * 100 >= limit * 90 ? Level::Close : Level::Ok;
 }
 
+inline Level arena_level(const BudgetReport& rep) {
+    if (rep.ecs_exhausted()) return Level::Over;
+    if (!rep.arena_cap) return Level::Info;
+    if (rep.arena_used > rep.arena_cap) return Level::Over;
+    const uint64_t warn_at = rep.arena_cap - rep.arena_cap / 5 - (rep.arena_cap % 5 != 0); // floor(80%)
+    return rep.arena_used > warn_at ? Level::Close : Level::Ok;
+}
+
 // The GBA cartridge the size gate allows (Makefile GAME_GBA_ROM_MB), and roughly what the engine's
 // code adds to the bundle in a ROM (the template's ROM minus its bundle; measured by size_gate).
 constexpr uint64_t kGbaRomBytes  = 32ull << 20;
@@ -105,8 +131,20 @@ constexpr uint64_t kGbaCodeBytes = 200ull << 10;
 inline std::vector<BudgetLine> budget_lines(const std::string& target, const BudgetReport& rep, const BundleFacts& b) {
     std::vector<BudgetLine> out;
     if (rep.ok) {
-        out.push_back(BudgetLine{ "memory (arena)", rep.arena_used, rep.arena_cap, true, level_of(rep.arena_used, rep.arena_cap),
-                                  target == "gba" ? "measured on the host: 64-bit pointers make it a little high" : "" });
+        const Level pressure = arena_level(rep);
+        std::string arena_note;
+        if (rep.arena_cap) {
+            char pct[48];
+            std::snprintf(pct, sizeof(pct), "%.1f%% used", 100.0 * double(rep.arena_used) / double(rep.arena_cap));
+            arena_note = pct;
+            if (rep.ecs_exhausted()) arena_note += " - ECS store allocation failed";
+            else if (pressure == Level::Close || pressure == Level::Over) arena_note += " - warning: above 80%";
+        }
+        if (target == "gba") {
+            if (!arena_note.empty()) arena_note += ". ";
+            arena_note += "Host pointers can make this estimate high.";
+        }
+        out.push_back(BudgetLine{ "memory (arena)", rep.arena_used, rep.arena_cap, true, pressure, std::move(arena_note) });
         out.push_back(BudgetLine{ "entities (peak)", rep.ents_peak, rep.ents_max, false, level_of(rep.ents_peak, rep.ents_max), "" });
         BudgetLine sp{ "sprites per frame", rep.sprites_peak, rep.sprites_max, false, level_of(rep.sprites_peak, rep.sprites_max), "" };
         if (rep.sprites_dropped) { sp.level = Level::Over; sp.note = std::to_string(rep.sprites_dropped) + " sprites dropped (past the limit)"; }

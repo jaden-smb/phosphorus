@@ -66,6 +66,8 @@ private:
     void draw_explorer(Host& h, const Rect& r);
     void draw_welcome(Host& h, const Rect& r);
     void explorer_context(Host& h);
+    void import_asset(Host& h, const std::string& dir);
+    void change_asset_file(Host& h, const std::string& file, bool deleting);
     std::string rel(Host& h, const std::string& abs) const;
 
     // The engine's public API, browsable read-only below the project (project mode).

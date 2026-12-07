@@ -92,6 +92,46 @@ class ProjectBake(unittest.TestCase):
         for tier in (2, 0, 1):
             self.assertEqual(self.good(tier), self.good(tier))
 
+    def test_shared_tileset_collision_is_a_bake_dependency(self):
+        atlas = self.assets / "tiles.png"
+        maps = self.assets / "maps"
+        maps.mkdir()
+        other = maps / "other.tmj"
+        other.write_text(json.dumps({
+            "width": 1, "height": 1, "tilewidth": 8, "tileheight": 8,
+            "tilesets": [{"firstgid": 1, "name": "tiles", "image": "../tiles.png"}],
+            "layers": [{"type": "tilelayer", "name": "main", "data": [1]}],
+        }))
+        sidecar = atlas.with_suffix(".png.phxflags")
+        direct = self.project / "direct.phxp"
+
+        def pack(*args):
+            result = subprocess.run(
+                [str(TOOLS / "phxpack"), "--out", str(direct), *args, str(atlas), str(other)],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return direct.read_bytes()
+
+        legacy = pack()
+        sidecar.write_text('{"tilewidth":8,"tileheight":8,"flags":[2]}')
+        inherited = pack()
+        self.assertNotEqual(inherited, legacy)
+        self.assertEqual(inherited, pack("--full"))
+        project_inherited = self.good()
+
+        sidecar.write_text('{"tilewidth":8,"tileheight":8,"flags":[]}')
+        explicit_empty = pack()
+        self.assertNotEqual(explicit_empty, inherited)
+        self.assertNotEqual(explicit_empty, legacy)
+        self.assertEqual(explicit_empty, pack("--full"))
+        self.assertNotEqual(self.good(), project_inherited)
+        sidecar.unlink()
+        self.assertEqual(pack(), legacy)
+
+        sidecar.write_text('{"tilewidth":16,"tileheight":8,"flags":[]}')
+        self.bad(sidecar, "collision tile grid does not match", "Tilemap")
+
     def test_malformed_flow_removes_previous_success(self):
         self.good()
         self.good(0)

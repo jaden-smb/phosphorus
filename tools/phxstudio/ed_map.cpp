@@ -16,9 +16,11 @@
 //   Ctrl+wheel zoom · wheel scroll · middle-drag pan · F fit · Ctrl+C / Ctrl+V stamps
 #include "host.h"
 #include "../phxtmap/editor.h"
-#include "../phxentity/editor.h"
+#include "component_inspector.h"
+#include "prefab_types.h"
 #include "pixeldoc.h"
 #include "spawnart.h"               // spawn type -> its prefab sprite's first frame
+#include "collision_picker.h"
 
 #include "phx/render/renderer.h"
 #include "phx/resource/bundle.h"   // kTileFlag*
@@ -60,12 +62,12 @@ const Rgba kSwatch[16] = {
     rgba(240, 150, 60),  rgba(110, 40, 40),  rgba(200, 120, 200), rgba(60, 60, 70),
 };
 
-class MapView final : public DocView {
+class MapEditor final : public DocView {
 public:
     TmapDoc doc;
 
     bool load(Host& h, const std::string& p, std::string* err) {
-        path = p;
+        path = tileset_origin_ = p;
         std::string text;
         {
             FILE* f = std::fopen(p.c_str(), "rb");
@@ -79,16 +81,20 @@ public:
         if (!TmapDoc::load(text, doc, &e)) { if (err) *err = base_name(p) + ": " + e; return false; }
         disk_stamp = file_stamp(p);
         load_tileset(h);
+        if (!sync_collision(h, err)) { release(h); return false; }
+        stamp_.gids[0] = uint16_t(doc.first_gid);
         layer_ = int(doc.layers.size()) - 1;             // the gameplay layer
         hidden_.assign(doc.layers.size(), false);
         return true;
     }
 
     void init_new(Host& h, const std::string& p, const TmapDoc& d) {
-        path = p;
+        path = tileset_origin_ = p;
         doc = d;
         doc.dirty = true;
         load_tileset(h);
+        refresh_collision(h);
+        stamp_.gids[0] = uint16_t(doc.first_gid);
         layer_ = int(doc.layers.size()) - 1;
         hidden_.assign(doc.layers.size(), false);
     }
@@ -97,15 +103,44 @@ public:
     int icon() const override { return kIconFileMap; }
     bool dirty() const override { return doc.dirty; }
     bool save(Host& h, std::string* err) override {
-        if (!doc.save_file(path, err)) return false;
+        if (!sync_collision(h, err)) return false;
+        const std::string sidecar = collision_source();
+        const bool wrote_collision = doc.saves_shared_collision();
+        if (wrote_collision && h.access(sidecar) != Access::Write) {
+            if (err) *err = sidecar + ": shared collision flags are read-only";
+            return false;
+        }
+        std::string old_image;
+        const bool rebase_image = path != tileset_origin_ && (!doc.tileset_image.empty() || ts_path == image_source());
+        if (rebase_image) {
+            const std::string image = doc.tileset_image.empty() ? ts_path : image_source();
+            old_image = std::move(doc.tileset_image);
+            doc.tileset_image = relative_image(image, path);
+        }
+        if (!doc.save_file(path, err)) {
+            if (rebase_image) doc.tileset_image = std::move(old_image);
+            return false;
+        }
+        tileset_origin_ = path;
+        if (wrote_collision) h.file_saved(sidecar);
         disk_stamp = file_stamp(path);
         h.file_saved(path);
         return true;
     }
     bool reload(Host& h, std::string* err) override {
-        MapView fresh;
+        MapEditor fresh;
         if (!fresh.load(h, path, err)) return false;
-        doc = fresh.doc;
+        doc = std::move(fresh.doc);
+        tileset_origin_ = std::move(fresh.tileset_origin_);
+        collision_stamp_ = fresh.collision_stamp_;
+        h.renderer().unload_texture(ts_tex_);
+        ts_tex_ = fresh.ts_tex_;
+        ts_px = std::move(fresh.ts_px);
+        ts_w = fresh.ts_w; ts_h = fresh.ts_h; ts_real = fresh.ts_real;
+        ts_path = std::move(fresh.ts_path);
+        ts_stamp_ = fresh.ts_stamp_;
+        ++ts_version_;
+        if (stamp_.gids[0] < doc.first_gid) stamp_.gids[0] = uint16_t(doc.first_gid);
         disk_stamp = fresh.disk_stamp;
         layer_ = std::min(layer_, int(doc.layers.size()) - 1);
         hidden_.resize(doc.layers.size(), false);
@@ -175,10 +210,14 @@ public:
         if (want_create_ts_) { want_create_ts_ = false; create_tileset_dialog(h); }
         if (want_edit_tileset_) { want_edit_tileset_ = false; if (ts_real) h.open_tile(ts_path, 0, doc.tile_w, doc.tile_h); }
         if (want_edit_tile_) { want_edit_tile_ = false; edit_tile(h, stamp_.gids.empty() ? 1 : stamp_.gids[0]); }
-        // pick the tileset up again whenever its PNG changes on disk (saved from the pixel editor)
-        if (ts_real && h.ticks() % 30 == 0) {
-            const int64_t st = file_stamp(ts_path);
-            if (st && st != ts_stamp_) load_tileset(h);
+        if (h.ticks() % 30 == 0) {
+            if (ts_real && h.access(ts_path) != Access::None) {
+                const int64_t st = file_stamp(ts_path);
+                if (st != ts_stamp_) load_tileset(h);
+            }
+            const std::string sidecar = collision_source();
+            if (!sidecar.empty() && h.access(sidecar) != Access::None && file_stamp(sidecar) != collision_stamp_)
+                refresh_collision(h);
         }
         if (hidden_.size() != doc.layers.size()) hidden_.resize(doc.layers.size(), false);
         layer_ = std::max(0, std::min(layer_, int(doc.layers.size()) - 1));
@@ -238,16 +277,24 @@ private:
     std::string spawn_type_ = "player";
     std::vector<std::string> types_;
     uint64_t types_tick_ = ~0ull;
+    ComponentSchemaCache schema_;
+    phxtool::BinDoc prefab_;
+    size_t prefab_row_ = 0;
+    std::string prefab_type_;
+    uint64_t prefab_checked_ = ~uint64_t(0);
+    int property_scroll_ = 0, property_spawn_ = -1;
     bool can_open_ = false;                   // the host opens other documents (not a solo shell)
     bool want_resize_ = false, want_create_ts_ = false, want_edit_tileset_ = false, want_edit_tile_ = false;
     int64_t ts_stamp_ = 0;
+    int64_t collision_stamp_ = 0;
+    std::string tileset_origin_;          // source .tmj path, even during standalone --out
     uint16_t ctx_gid_ = 0;
 
     // Open the tileset in the pixel editor focused on GID `gid`'s tile.
     void edit_tile(Host& h, uint16_t gid) {
         if (!ts_real) { create_tileset_dialog(h); return; }
         if (h.access(ts_path) != Access::Write) { h.toast(base_name(ts_path) + " is outside the project (read-only)", Toast::Warn); return; }
-        h.open_tile(ts_path, gid ? int(gid) - 1 : 0, doc.tile_w, doc.tile_h);
+        h.open_tile(ts_path, std::max(0, int(gid) - doc.first_gid), doc.tile_w, doc.tile_h);
     }
     // palette pick drag
     int pal_x0_ = -1, pal_y0_ = -1;
@@ -257,20 +304,58 @@ private:
     int ts_rows() const { return std::max(1, ts_h / std::max(1, doc.tile_h)); }
     int ts_count() const { return ts_cols() * ts_rows(); }
 
+    uint16_t palette_gid(int index) const {
+        const int64_t gid = int64_t(doc.first_gid) + index;
+        return gid > 0 && gid <= 0xFFFF ? uint16_t(gid) : 0;
+    }
+
+    std::string image_source() const {
+        return phxtool::tiled_image_path(tileset_origin_, doc.tileset_image.empty()
+                                    ? doc.tileset + ".png" : doc.tileset_image);
+    }
+    std::string collision_source() const {
+        const std::string image = image_source();
+        // A filename match elsewhere in the repo is only a preview; the bake resolves the
+        // declared image, or the tileset's default PNG name next to the map.
+        return phxtool::tiled_collision_path(image);
+    }
+    static std::string relative_image(const std::string& image, const std::string& map) {
+        std::error_code ec;
+        const pfs::path abs = pfs::absolute(image, ec);
+        if (ec) return image;
+        const pfs::path dest = pfs::absolute(map, ec);
+        if (ec) return abs.generic_string();
+        const pfs::path rel = abs.lexically_relative(dest.parent_path());
+        return rel.empty() ? abs.generic_string() : rel.generic_string();
+    }
+    bool sync_collision(Host& h, std::string* err) {
+        const std::string sidecar = collision_source();
+        const std::string image = image_source();
+        if (h.access(image) == Access::None) return doc.sync_tileset_collision({}, err);
+        if (!sidecar.empty() && h.access(sidecar) == Access::None) {
+            if (err) *err = sidecar + ": cannot read shared collision flags outside the project";
+            return false;
+        }
+        collision_stamp_ = sidecar.empty() ? 0 : file_stamp(sidecar);
+        return doc.sync_tileset_collision(sidecar, err, !doc.tileset_image.empty() || ts_path == image);
+    }
+    void refresh_collision(Host& h) {
+        std::string err;
+        if (!sync_collision(h, &err)) h.toast(err, Toast::Bad);
+    }
+
     void load_tileset(Host& h) {
         ts_real = false;
         ts_path.clear();
-        const std::string dir = dir_name(path);
-        std::vector<std::string> cands;
-        if (!doc.tileset_image.empty()) cands.push_back(is_abs_path(doc.tileset_image) ? doc.tileset_image : join_path(dir, doc.tileset_image));
-        cands.push_back(join_path(dir, doc.tileset + ".png"));
+        std::vector<std::string> cands{image_source()};
+        if (!doc.tileset_image.empty()) cands.push_back(phxtool::tiled_image_path(tileset_origin_, doc.tileset + ".png"));
         for (const std::string& rel : h.files_with({ ".png" }))
             if (stem_of(rel) == doc.tileset) cands.push_back(join_path(h.root(), rel));
         for (const std::string& c : cands) {
             if (h.access(c) == Access::None) continue;       // never read outside the project
             PixelDoc img;
             if (PixelDoc::load_png(c, img, nullptr)) {
-                ts_px = img.px; ts_w = img.w; ts_h = img.h; ts_real = true; ts_path = c;
+                ts_px = std::move(img.px); ts_w = img.w; ts_h = img.h; ts_real = true; ts_path = c;
                 ts_stamp_ = file_stamp(c);
                 doc.tileset_cols = ts_cols(); doc.tileset_count = ts_count();
                 doc.tileset_img_w = ts_w; doc.tileset_img_h = ts_h;
@@ -301,8 +386,8 @@ private:
     }
     // The tileset source rect of a GID (false for 0 / out of range).
     bool gid_src(uint16_t gid, int& sx, int& sy) const {
-        if (gid == 0) return false;
-        int i = int(gid) - 1;
+        int i = int(gid) - doc.first_gid;
+        if (!gid || i < 0) return false;
         if (!ts_real) i %= 16;
         if (i >= ts_count()) return false;
         sx = (i % ts_cols()) * doc.tile_w; sy = (i / ts_cols()) * doc.tile_h;
@@ -412,6 +497,27 @@ private:
         return types_;
     }
 
+    void refresh_prefab(Host& h, const std::string& type) {
+        if (prefab_type_ == type && prefab_checked_ != ~uint64_t(0) && h.ticks() - prefab_checked_ < 120) return;
+        prefab_type_ = type;
+        prefab_checked_ = h.ticks();
+        prefab_ = {};
+        prefab_row_ = 0;
+        visit_prefab_tables(h.root(), h.files_with({ ".json" }),
+                            [&](const std::string& file) { return h.access(file) != Access::None; },
+                            [&](const std::string& rel, phxtool::BinDoc& table, size_t col) {
+            const bool primary = stem_of(rel) == "prefabs";  // Level's default bundle asset
+            if (!primary && !prefab_.records.empty()) return false;
+            for (size_t i = 0; i < table.records.size(); ++i) {
+                if (table.str_cell(i, col) != type) continue;
+                prefab_row_ = i;
+                prefab_ = std::move(table);
+                return primary;
+            }
+            return false;
+        });
+    }
+
     // ---- UI ----
     void draw_tools(Gui& g, const Rect& r) {
         g.rect(r, g.th.panel, kSubFill);
@@ -465,7 +571,7 @@ private:
         y = std::max(0, std::min(y, doc.height * doc.tile_h - 1));
         std::string err;
         if (doc.dirty && !save(h, &err)) { h.toast("cannot save the map: " + err, Toast::Bad); return; }
-        if (!h.play_from(x, y)) h.toast("Play from here needs a project with a Play launch", Toast::Warn);
+        if (!h.play_from(stem_of(path), x, y)) h.toast("Play from here needs a project with a Play launch", Toast::Warn);
     }
 
     void keys(Host& h) {
@@ -794,7 +900,7 @@ private:
             for (int cx = 0; cx < shown_cols; ++cx) {
                 const int row = ry + pal_scroll_;
                 if (row >= rows) break;
-                const uint16_t gid = uint16_t(row * cols + cx + pal_hscroll_ + 1);
+                const uint16_t gid = palette_gid(row * cols + cx + pal_hscroll_);
                 const Rect tr{ pal.x + cx * tw, pal.y + ry * th, tw, th };
                 const uint8_t f = doc.tile_flag(gid);
                 if (f) g.rect(Rect{ tr.x, tr.bottom() - 2, tr.w, 2 }, f & phx::kTileFlagSolid ? rgba(240, 240, 240) : f & phx::kTileFlagOneWay ? g.th.warn : g.th.bad, kSubOver);
@@ -810,13 +916,13 @@ private:
             const int x0 = std::min(pal_x0_, cx), x1 = std::max(pal_x0_, cx), y0 = std::min(pal_y0_, cy), y1 = std::max(pal_y0_, cy);
             stamp_.w = x1 - x0 + 1; stamp_.h = y1 - y0 + 1;
             stamp_.gids.assign(size_t(stamp_.w) * size_t(stamp_.h), 0);
-            for (int j = 0; j < stamp_.h; ++j) for (int i = 0; i < stamp_.w; ++i) stamp_.gids[size_t(j) * size_t(stamp_.w) + size_t(i)] = uint16_t((y0 + j) * cols + x0 + i + 1);
+            for (int j = 0; j < stamp_.h; ++j) for (int i = 0; i < stamp_.w; ++i) stamp_.gids[size_t(j) * size_t(stamp_.w) + size_t(i)] = palette_gid((y0 + j) * cols + x0 + i);
             if (tool_ != MTool::Fill && tool_ != MTool::Rect) tool_ = MTool::Brush;
             if (stamp_.w * stamp_.h > 1) g.frame_rect(Rect{ pal.x + (x0 - pal_hscroll_) * tw, pal.y + (y0 - pal_scroll_) * th, stamp_.w * tw, stamp_.h * th }, g.th.accent, kSubText);
         }
         if (g.hover(pal)) {
             const int cx = (g.mx() - pal.x) / std::max(1, tw) + pal_hscroll_, cy = (g.my() - pal.y) / std::max(1, th) + pal_scroll_;
-            const uint16_t gid = uint16_t(cy * cols + cx + 1);
+            const uint16_t gid = palette_gid(cy * cols + cx);
             g.hint = fmt("GID %u  - click: brush, drag: stamp, %sright-click: more", unsigned(gid),
                          can_open_ ? "double-click: edit the tile, " : "");
             if (g.in->clicks >= 2 && can_open_) edit_tile(h, gid);         // the press of a double-click
@@ -870,6 +976,7 @@ private:
         }
         y += 17;
         if (!doc.has_tile_flags()) g.text(b.x, y, "no flags: every tile on the last layer is solid", g.th.faint, kSubText, b.w);
+        else if (doc.tile_flags.size() == 1) g.text(b.x, y, "all tiles are decorative", g.th.faint, kSubText, b.w);
         else {
             const std::vector<int> use = doc.gid_usage(int(doc.layers.size()) - 1);
             g.text(b.x, y, fmt("gameplay layer uses %d distinct tiles", int(std::count_if(use.begin() + (use.empty() ? 0 : 1), use.end(), [](int v) { return v > 0; }))), g.th.faint, kSubText, b.w);
@@ -939,7 +1046,7 @@ private:
         }
         y += 17;
         // list
-        const int rows = std::max(3, std::min(int(doc.spawns.size()), (b.h - 130) / 11));
+        const int rows = std::clamp(int(doc.spawns.size()), 1, std::max(1, (b.h - 215) / 11));
         const Rect list{ b.x, y, b.w, rows * 11 + 2 };
         g.rect(list, g.th.field, kSubWidget);
         int& scroll = spawn_scroll_;
@@ -960,6 +1067,8 @@ private:
         y = list.bottom() + 6;
         if (spawn_sel_ < 0 || spawn_sel_ >= int(doc.spawns.size())) return;
         TiledSpawn s = doc.spawns[size_t(spawn_sel_)];
+        if (property_spawn_ != spawn_sel_) { property_spawn_ = spawn_sel_; property_scroll_ = 0; }
+        g.push_id(g.id("spawn-inspector", spawn_sel_));
         g.section(b.x, y, b.w, "SELECTED SPAWN", g.th.faint);
         y += 12;
         bool ch = false;
@@ -978,13 +1087,85 @@ private:
         ch |= g.int_field(g.id("sh"), Rect{ b.x + 82, y, 44, 13 }, s.h, 0, 4096, 1);
         y += 18;
 
-        // Per-instance properties (Tiled custom properties). One named like a prefab column
-        // overrides it for this spawn only; any other is this spawn's own data for the game.
-        g.section(b.x, y, b.w, "PROPERTIES", g.th.faint);
-        y += 12;
-        const std::vector<std::string>& kinds = TmapDoc::prop_types();
+        const bool add = g.button(Rect{ b.right() - 85, y, 68, 13 }, "property",
+                                  Btn{ false, true, false, kIconPlus, "Add a custom Tiled property" });
+        const bool remove = g.icon_button(Rect{ b.right() - 14, y, 14, 13 }, kIconTrash,
+                                          "Remove this spawn (Delete)");
+        g.text(b.x, y + 3, "PROPERTIES", g.th.faint, kSubText, b.w - 87);
+        y += 16;
+        ch |= spawn_properties(h, s, Rect{ b.x, y, b.w, b.bottom() - y });
+        if (add) {
+            s.props.push_back({ doc.fresh_prop_name(spawn_sel_, "prop"), "int", "0" });
+            ch = true;
+        }
+        g.pop_id();
+        if (remove) {
+            doc.push_undo(); doc.remove_spawn(spawn_sel_); spawn_sel_ = -1;
+        } else if (ch) {
+            doc.push_undo(); doc.spawns[size_t(spawn_sel_)] = std::move(s); doc.dirty = true;
+        }
+    }
+
+    bool spawn_properties(Host& h, TiledSpawn& s, Rect list) {
+        Gui& g = h.gui();
+        refresh_prefab(h, s.type);
+        const std::string* components = &prefab_.str_cell(prefab_row_, components_field(prefab_));
+        for (const TiledProp& p : s.props)
+            if (p.name == "components" && p.type == "string") { components = &p.value; break; }
+        const auto active = split_components(*components);
+        struct ReflectedProp { std::string name; const CompSchema::Field* field; };
+        std::vector<ReflectedProp> fields;
+        for (const auto& c : schema_.get(h).comps)
+            if (std::find(active.begin(), active.end(), c.name) != active.end())
+                for (const auto& f : c.fields) fields.push_back({ comp_column(c.name, f.name), &f });
+        auto reflected = [&](const TiledProp& p) {
+            return std::any_of(fields.begin(), fields.end(), [&](const auto& f) { return f.name == p.name; });
+        };
+        const int count = int(fields.size() + std::count_if(s.props.begin(), s.props.end(),
+                                                           [&](const TiledProp& p) { return !reflected(p); }));
+        if (!count) g.text(list.x, list.y, "no properties", g.th.faint);
+        const int row_height = fields.empty() ? kComponentRow : 2 * kComponentRow;
+        list = component_scroll_rows(g, list, g.id("prop-scroll"), count, property_scroll_, row_height);
+        int index = 0;
+        auto next = [&] { return Rect{ list.x, list.y + (index++ - property_scroll_) * row_height, list.w, 13 }; };
+        auto visible = [&](const Rect& r) { return r.y >= list.y && r.y + row_height <= list.bottom(); };
+        bool ch = false;
+        for (const auto& entry : fields) {
+            Rect r = next();
+            if (!visible(r)) continue;
+            r.h = row_height - 2;
+            const auto& f = *entry.field;
+            auto it = std::find_if(s.props.begin(), s.props.end(),
+                                   [&](const TiledProp& p) { return p.name == entry.name; });
+            const bool set = it != s.props.end();
+            const size_t col = component_field_index(prefab_, entry.name);
+            std::string val = set ? it->value : prefab_.has_cell(prefab_row_, col)
+                                               ? prefab_.cell_text(prefab_row_, col) : f.default_text();
+            // Tiled integers bake as signed 32-bit slots; reflected u32 reads the same bits.
+            if (set && f.type == "u32")
+                val = std::to_string(uint32_t(std::strtoll(val.c_str(), nullptr, 10)));
+            const FieldEdit action = component_field_widget(g, r, g.id(entry.name.c_str()), entry.name, f,
+                                                           val, set, "Remove override and inherit the prefab value");
+            if (action == FieldEdit::Reset && set) { s.props.erase(it); ch = true; }
+            if (action != FieldEdit::Set) continue;
+            if (f.type == "u32") {
+                const int64_t n = std::strtoll(val.c_str(), nullptr, 10);
+                if (n > INT32_MAX) val = std::to_string(n - (int64_t(1) << 32));
+            }
+            const char* type = f.type == "hash" ? "string" : f.type == "bool" ? "bool" :
+                               f.type == "scalar" ? "float" : "int";
+            TiledProp prop{ entry.name, type, std::move(val) };
+            if (set) *it = std::move(prop);
+            else s.props.push_back(std::move(prop));
+            ch = true;
+        }
+        const auto& kinds = TmapDoc::prop_types();
         for (size_t k = 0; k < s.props.size(); ++k) {
             TiledProp& p = s.props[k];
+            if (reflected(p)) continue;
+            const Rect b = next();
+            if (!visible(b)) continue;
+            const int y = b.y;
             const int ik = int(k);
             ch |= g.text_field(g.id("pname", ik), Rect{ b.x, y, 46, 13 }, p.name, "name", 0,
                                "The property's name: a prefab column (w, h, sprite, body, ...) overrides it");
@@ -1001,6 +1182,19 @@ private:
             if (p.type == "bool") {
                 const bool on = p.value == "true";
                 if (g.button(vr, on ? "true" : "false", Btn{ on, true, false, 0, "Click to toggle" })) { p.value = on ? "false" : "true"; ch = true; }
+            } else if (p.type == "int" && collision_bits_field(p.name)) {
+                const int64_t old = std::clamp(std::strtoll(p.value.c_str(), nullptr, 10),
+                                               static_cast<long long>(INT32_MIN), static_cast<long long>(INT32_MAX));
+                if (g.button(vr, fmt("0x%04X", unsigned(uint16_t(old))),
+                             Btn{false, true, false, 0, "Choose collision bits"})) {
+                    const auto spawn = size_t(spawn_sel_);
+                    pick_collision_bits(h, "Spawn collision " + p.name, uint16_t(old), UINT16_MAX,
+                        [this, spawn, k, old](uint16_t bits) {
+                            doc.push_undo();
+                            doc.spawns[spawn].props[k].value = std::to_string(collision_store_bits(old, bits, INT32_MIN, INT32_MAX));
+                            doc.dirty = true;
+                        });
+                }
             } else if (g.text_field(g.id("pval", ik), vr, p.value, "value")) {
                 ch = true;
             }
@@ -1009,27 +1203,8 @@ private:
                 ch = true;
                 break;
             }
-            y += 15;
         }
-        if (s.props.empty()) {
-            g.text(b.x, y + 1, "none: this spawn is its prefab as is", g.th.faint, kSubText, b.w);
-            y += 11;
-        }
-        if (g.button(Rect{ b.x, y, 70, 13 }, "property", Btn{ false, true, false, kIconPlus,
-                     "Add a property to this spawn (e.g. range = 24, or w = 12 to override the prefab)" })) {
-            TiledProp np;
-            np.name = doc.fresh_prop_name(spawn_sel_, "prop");
-            np.type = "int"; np.value = "0";
-            s.props.push_back(np);
-            ch = true;
-        }
-        y += 18;
-        // (Values stay as typed while editing, so "-" can become "-5"; saving writes each one as
-        // its type stores it, TmapDoc::prop_value_json.)
-        if (ch) { doc.push_undo(); doc.spawns[size_t(spawn_sel_)] = s; doc.dirty = true; }
-        if (g.button(Rect{ b.x, y, 60, 13 }, "delete", Btn{ false, true, false, kIconTrash, "Remove this spawn (Delete)" })) {
-            doc.push_undo(); doc.remove_spawn(spawn_sel_); spawn_sel_ = -1;
-        }
+        return ch;
     }
 
     void side_map(Host& h, const Rect& b) {
@@ -1046,29 +1221,39 @@ private:
         g.text(b.x, y + 3, "name", g.th.dim);
         std::string nm = doc.tileset;
         if (g.text_field(g.id("tsname"), Rect{ b.x + 36, y, b.w - 36, 13 }, nm, "tileset", 0, "The texture the bake references (= the tileset PNG's file name without .png)")) {
-            if (!nm.empty()) { doc.push_undo(); doc.tileset = nm; doc.dirty = true; load_tileset(h); }
+            if (!nm.empty()) {
+                if (doc.tileset_image.empty() && doc.saves_shared_collision())
+                    h.toast("Save your collision edits before changing the tileset", Toast::Warn);
+                else {
+                    doc.tileset = nm; doc.dirty = true;
+                    load_tileset(h);
+                    refresh_collision(h);
+                }
+            }
         }
         y += 16;
         // choose image
         std::vector<std::string> pngs = { "(none)" };
         int cur = 0;
+        const std::string selected = doc.tileset_image.empty() ? std::string{} : image_source();
         for (const std::string& p : h.files_with({ ".png" })) {
             pngs.push_back(p);
-            if (join_path(h.root(), p) == ts_path) cur = int(pngs.size()) - 1;
+            if (!selected.empty() && join_path(h.root(), p) == selected) cur = int(pngs.size()) - 1;
         }
         g.text(b.x, y + 3, "image", g.th.dim);
         if (g.dropdown(g.id("tsimg"), Rect{ b.x + 36, y, b.w - 36, 13 }, pngs, cur, "The tileset PNG (sets the name too, so the bake finds it)")) {
-            doc.push_undo();
-            if (cur == 0) { doc.tileset_image.clear(); }
-            else {
-                std::error_code ec;
-                const std::string abs = join_path(h.root(), pngs[size_t(cur)]);
-                std::string relp = pfs::relative(abs, pfs::path(path).parent_path(), ec).generic_string();
-                doc.tileset_image = ec || relp.empty() ? abs : relp;
-                doc.tileset = stem_of(abs);
+            if (doc.saves_shared_collision()) {
+                h.toast("Save your collision edits before changing the tileset", Toast::Warn);
+                return;
             }
+            const std::string next_image = cur ? join_path(h.root(), pngs[size_t(cur)]) : std::string{};
+            if (ts_real && ts_path != next_image) doc.reset_tileset_collision();
+            doc.tileset_image = next_image.empty() ? std::string{} : relative_image(next_image, path);
+            if (!next_image.empty()) doc.tileset = stem_of(next_image);
+            tileset_origin_ = path;
             doc.dirty = true;
             load_tileset(h);
+            refresh_collision(h);
         }
         y += 17;
         if (ts_real) {
@@ -1097,10 +1282,11 @@ private:
         struct St { int cols = 8, rows = 4; std::string name; std::string err; bool swatches = true; };
         auto st = std::make_shared<St>();
         st->name = doc.tileset.empty() ? "tiles" : doc.tileset;
-        int max_gid = 0;
-        for (const auto& L : doc.layers) for (uint16_t g : L) max_gid = std::max<int>(max_gid, g);
-        while (st->cols * st->rows < max_gid) ++st->rows;
-        h.modal("Create a tileset", 330, 132, [this, st, &h, max_gid](Gui& g, Rect body) {
+        int tile_count = 0;
+        for (const auto& L : doc.layers)
+            for (uint16_t gid : L) if (gid) tile_count = std::max(tile_count, int(gid) - doc.first_gid + 1);
+        st->rows = std::max(st->rows, (tile_count + st->cols - 1) / st->cols);
+        h.modal("Create a tileset", 330, 132, [this, st, &h, tile_count](Gui& g, Rect body) {
             g.text(body.x, body.y + 3, "file", g.th.dim);
             g.text_field(g.id("cts-name"), Rect{ body.x + 50, body.y, 120, 13 }, st->name, "tiles", 0,
                          "The PNG's name (= the tileset name the bake uses to find the texture)");
@@ -1111,8 +1297,8 @@ private:
             g.int_field(g.id("cts-r"), Rect{ body.x + 102, body.y + 17, 40, 13 }, st->rows, 1, 64, 1, "Rows of tiles");
             g.text(body.x + 148, body.y + 20, fmt("= %d tiles of %dx%d", st->cols * st->rows, doc.tile_w, doc.tile_h), g.th.faint);
             g.checkbox(Rect{ body.x, body.y + 34, 220, 13 }, "start from the swatch colours", st->swatches);
-            if (st->cols * st->rows < max_gid)
-                g.text(body.x, body.y + 52, fmt("the map uses GIDs up to %d - make room for them", max_gid), g.th.warn, kSubText, body.w);
+            if (st->cols * st->rows < tile_count)
+                g.text(body.x, body.y + 52, fmt("the map needs room for %d tiles", tile_count), g.th.warn, kSubText, body.w);
             if (!st->err.empty()) g.text(body.x, body.y + 64, st->err, g.th.bad, kSubText, body.w);
             const int y = body.bottom() - 14;
             if (g.button(Rect{ body.x, y, 70, 14 }, "Create", Btn{ true })) {
@@ -1136,8 +1322,10 @@ private:
                 doc.push_undo();
                 doc.tileset = stem;
                 doc.tileset_image = stem + ".png";
+                tileset_origin_ = path;
                 doc.dirty = true;
                 load_tileset(h);
+                refresh_collision(h);
                 h.file_saved(png);
                 h.toast("created " + base_name(png) + " - paint the tiles, save, and the map updates", Toast::Good);
                 h.open_tile(png, 0, tw, th);
@@ -1180,13 +1368,13 @@ private:
 } // namespace
 
 std::unique_ptr<DocView> make_map_view(Host& h, const std::string& path, std::string* err) {
-    std::unique_ptr<MapView> v(new MapView);
+    auto v = std::make_unique<MapEditor>();
     if (!v->load(h, path, err)) return nullptr;
     return v;
 }
 
 std::unique_ptr<DocView> make_map_view_new(Host& h, const std::string& path, const phxtool::TmapDoc& doc) {
-    std::unique_ptr<MapView> v(new MapView);
+    auto v = std::make_unique<MapEditor>();
     v->init_new(h, path, doc);
     return v;
 }

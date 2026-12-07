@@ -16,6 +16,7 @@
 #include "../../tools/phxentity/editor.h"     // phxentity's document model (phxbin JSON tables)
 #include "../../tools/phxstudio/model.h"      // Phosphorus Studio's headless model
 #include "../../tools/phxstudio/budget.h"     // ... and its Budget view
+#include "../../tools/phxstudio/asset_files.h"
 
 #include "fixtures/png_fixtures.h"
 #include "ascii_font.h"                  // tools/common: the font sheet the font tests bake
@@ -1056,6 +1057,40 @@ int main() {
         const FrameTrace::Stat us = ft.stat(&FrameTrace::Row::update);
         check(us.max == 9000 && us.avg == (100 + 9000 + 300) / 3 && us.p50 == 300, "profiler: per-phase avg / p50 / max");
         check(!FrameTrace::parse("not,a,trace\n1,2,3\n", ft), "profiler: other CSV is refused");
+    }
+
+    // A phxbin converter can serialize a bad reference; the project scan must catch it.
+    {
+        using namespace phxstudio;
+        const std::string root = canon_path("build/p_problems");
+        std::error_code ec;
+        fs::remove_all(root, ec);
+        fs::create_directories(root + "/assets", ec);
+        fs::create_directories(root + "/maps/nested", ec);
+        fs::create_directories(root + "/incoming", ec);
+        ProjectDoc project; project.dir = root; project.assets = {"assets", "maps"};
+        AccessPolicy policy; policy.project_dir = root;
+        const AssetAccess access = [&](const std::string& p) { return policy.access(p); };
+        const std::string flow = root + "/assets/flow.json";
+        check(phxtool::save_author_text(flow, R"({"struct":"Flow","fields":[
+            {"name":"name","type":"str16"},{"name":"kind","type":"str16"},{"name":"map","type":"str16"}],
+            "records":[{"name":"stage","kind":"level","map":"level"}]})"), "save flow author source");
+        check(phxtool::save_author_text(root + "/incoming/level.tmj", kTmj), "stage a real map outside the bake roots");
+        write_file((root + "/assets/level.png").c_str(), kSheet8x2, sizeof(kSheet8x2));
+        phxtool::BundleWriter writer(2);
+        check(phxtool::build_bin(writer, flow, "flow"), "table compiler accepts a named map without checking the bundle");
+        const auto broken = AssetIndex::scan_project(project, access);
+        check(broken.problems.size() == 1 && broken.problems[0].error &&
+              broken.problems[0].from == AssetUse{"assets/flow.json", "map (stage)"} &&
+              broken.problems[0].message == "Unknown map 'level'", "neither a staged map nor a baked texture resolves the map name");
+        const std::string map = root + "/maps/nested/level.tmj";
+        fs::rename(root + "/incoming/level.tmj", map, ec);
+        check(!ec && phxtool::build_tmj(writer, map, "level"), "the named map bakes from a nested declared root");
+        write_file((root + "/assets/tiles.png").c_str(), kSheet8x2, sizeof(kSheet8x2));
+        const auto fixed = AssetIndex::scan_project(project, access);
+        check(fixed.problems.size() == 2 &&
+              std::none_of(fixed.problems.begin(), fixed.problems.end(), [](const AssetProblem& p) { return p.error; }),
+              "map and tileset now resolve; unbound spawn markers are warnings, not export errors");
     }
 
     plat->shutdown();

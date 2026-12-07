@@ -32,19 +32,26 @@
 #include "png_write.h"
 #include "editor.h"                                 // TmapDoc (tools/phxtmap on the include path)
 #include "../../tools/phxentity/editor.h"           // BinDoc
+#include "../../tools/phxstudio/flow_choices.h"
 #include "../../tools/phxstudio/textdoc.h"
 #include "../../tools/phxstudio/syntax.h"
 #include "../../tools/phxstudio/pixeldoc.h"
+#include "../../tools/phxstudio/spritecollider.h"
 #include "../../tools/phxstudio/project.h"
 #include "../../tools/phxstudio/host.h"
 #include "../../tools/phxstudio/prefab_types.h"
 #include "../../tools/phxstudio/projectdoc.h"
+#include "../../tools/phxstudio/new_project.h"
+#include "../../tools/phxstudio/asset_files.h"
 #include "../../tools/phxstudio/components.h"
+#include "../../tools/phxstudio/component_inspector.h"
 #include "../../tools/phxstudio/spawnart.h"
 #include "../../tools/phxstudio/settings.h"
+#include "../../tools/phxstudio/budget.h"
 
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <random>
@@ -57,6 +64,8 @@
 
 extern "C" void phx_null_desktop_push(const phx_desktop_event* e);
 extern "C" void phx_null_desktop_set_mouse(int x, int y, uint32_t buttons, uint16_t mods);
+extern "C" int phx_null_desktop_set_key(const char* name, int down);
+extern "C" void phx_null_set_buttons(uint32_t mask);
 extern "C" const uint32_t* phx_null_overlay_peek(int* w, int* h);
 
 using namespace phxstudio;
@@ -65,9 +74,13 @@ struct EditorTuning {
     phx::scalar strength = phx::s_from_q16(98304);
     bool enabled = true;
     int16_t delay = 6;
+    phx::NameHash target = phx::fnv1a("home");
+    phx::NameHash optional = 0;
+    uint32_t mask = UINT32_MAX;
 };
 PHX_COMPONENT(EditorTuning, PHX_FIELD(EditorTuning, strength), PHX_FIELD(EditorTuning, enabled),
-              PHX_FIELD(EditorTuning, delay));
+              PHX_FIELD(EditorTuning, delay), PHX_FIELD_HASH(EditorTuning, target),
+              PHX_FIELD_HASH(EditorTuning, optional), PHX_FIELD(EditorTuning, mask));
 
 namespace {
 
@@ -96,6 +109,69 @@ template <class F> void frame(twk::Gui& g, twk::Input& in, F body) {
 // =============================================================================================
 // desktop seam (null backend = scripted queue)
 // =============================================================================================
+PHX_TEST(desktop_keyboard_reads_boot_bindings_and_remaps_held_keys) {
+    namespace fs = std::filesystem;
+    const auto dir = fs::temp_directory_path() / ("phx-keys-" + std::to_string(std::random_device{}()));
+    std::error_code ec;
+    const bool made = fs::create_directory(dir, ec);
+    CHECK(made);
+    if (!made) return;
+    const std::string valid = (dir / "keys.cfg").string(), invalid = (dir / "invalid.cfg").string();
+    CHECK(write_file(valid, "a = J, k # jump aliases\r\nSelect =\r\n"));
+    CHECK(write_file(invalid, "A = Z\nB = NoSuchKey\n"));
+
+    constexpr const char* var = "PHX_KEY_BINDINGS";
+    const char* inherited = std::getenv(var);
+    const std::string previous = inherited ? inherited : "";
+    const auto set_path = [&](const char* path) {
+#if defined(_WIN32)
+        return _putenv_s(var, path) == 0;
+#else
+        return (*path ? setenv(var, path, 1) : unsetenv(var)) == 0;
+#endif
+    };
+    const phx_platform* platform = phx_platform_get();
+    phx_platform_desc desc{};
+    desc.title = "desktop key bindings"; desc.width = 8; desc.height = 8;
+    const auto buttons = [&] {
+        phx_input_raw raw{};
+        platform->poll_input(&raw);
+        return raw.buttons;
+    };
+    constexpr uint32_t a = phx::button_bit(phx::Button::A), b = phx::button_bit(phx::Button::B),
+                       right = phx::button_bit(phx::Button::Right), select = phx::button_bit(phx::Button::Select);
+
+    CHECK(set_path(valid.c_str()));
+    const int init = platform->init(&desc);
+    CHECK(init == 0);
+    if (init == 0) {
+        CHECK(phx_null_desktop_set_key("z", 1) && phx_null_desktop_set_key("Space", 1) &&
+              phx_null_desktop_set_key("Tab", 1) && phx_null_desktop_set_key("Right", 1));
+        CHECK(buttons() == right);  // defaults replaced for A/Select, retained for Right
+        CHECK(phx_null_desktop_set_key("J", 1) && phx_null_desktop_set_key("k", 1));
+        phx_null_set_buttons(b);
+        CHECK(buttons() == (a | b | right));  // independent canonical input still combines with keys
+        CHECK(phx_null_desktop_set_key("J", 0) && buttons() == (a | b | right));
+        CHECK(phx_null_desktop_set_key("k", 0) && buttons() == (b | right));
+        CHECK(!phx_desktop_load_key_bindings(invalid.c_str()) && buttons() == (b | right));
+        phx_null_set_buttons(0);
+        platform->shutdown();
+    }
+
+    CHECK(set_path(""));
+    const int reboot = platform->init(&desc);
+    CHECK(reboot == 0);
+    if (reboot == 0) {
+        CHECK(buttons() == 0);  // no stale held keys or custom table across boots
+        CHECK(phx_null_desktop_set_key("J", 1) && phx_null_desktop_set_key("LeftShift", 1) && buttons() == 0);
+        CHECK(phx_null_desktop_set_key("Z", 1) && phx_null_desktop_set_key("RightShift", 1) && buttons() == (a | select));
+        platform->shutdown();
+    }
+    CHECK(set_path(previous.c_str()));
+    fs::remove_all(dir, ec);
+    CHECK(!ec);
+}
+
 PHX_TEST(desktop_queue_order_and_overflow) {
     drain_desktop();
     phx_desktop_event e = ev(PHX_DEV_KEY_DOWN);
@@ -818,6 +894,109 @@ PHX_TEST(sprdoc_transitions_round_trip_and_follow_clip_edits) {
     CHECK(s.suggest_edge(1).from == "ouch" && s.suggest_edge(1).trigger == "done");   // a one-shot: "done"
 }
 
+PHX_TEST(sprite_collider_prefabs_match_baked_sprite_and_named_type) {
+    const std::string root = "build/e_collider_discovery";
+    std::error_code ec;
+    pfs::create_directories(root + "/build", ec);
+    CHECK(!ec);
+    const std::string start = R"({"struct":"Prefab","fields":[{"name":"name","type":"str16"},
+        {"name":"sprite","type":"str16"},{"name":"type","type":"str16"}],"records":[)";
+    const std::string exact = start + R"({"type":"hero","sprite":"hero"}]})";
+    CHECK(write_file(root + "/denied.json", exact));
+    CHECK(write_file(root + "/build/copied.json", exact));
+    CHECK(write_file(root + "/encounters.json", exact));
+    CHECK(write_file(root + "/prefabs.json", start + R"(
+        {"type":"player","sprite":"hero"},{"type":"token","sprite":"coin"},
+        {"type":"duplicate","sprite":"other"},{"type":"duplicate","sprite":"hero"},
+        {"name":"hero","sprite":"hero"},{"type":"decoration","sprite":"other"}]})"));
+    const std::vector<std::string> files{"prefabs.json", "denied.json", "build/copied.json", "encounters.json"};
+    const auto can_read = [&](const std::string& p) { return p != root + "/denied.json"; };
+    const std::vector<ColliderPrefab> hero{{"encounters.json", "hero"}, {"prefabs.json", "player"}};
+    CHECK(find_collider_prefabs(root, files, stem_of("art/hero.sprdef"), can_read) == hero);
+    const std::vector<ColliderPrefab> coin{{"prefabs.json", "token"}};
+    CHECK(find_collider_prefabs(root, files, stem_of("art/coin.png"), can_read) == coin);
+}
+
+PHX_TEST(sprite_collider_centers_on_level_origin_and_preserves_prefab_defaults) {
+    const std::string path = "build/e_collider_aabb.json";
+    CHECK(write_file(path, R"({"struct":"Prefab","fields":[{"name":"type","type":"str16"},
+        {"name":"sprite","type":"str16"},{"name":"w","type":"u8"},{"name":"components","type":"str64"}],
+        "records":[{"type":"hero","sprite":"hero","components":"PlatformerController CameraFollow"},
+                   {"type":"coin","sprite":"coin","w":7,"components":"Pickup"}]})"));
+    SpriteColliderDoc d;
+    const bool loaded = d.load(path, "hero", "hero", Access::Write);
+    CHECK(loaded);
+    if (!loaded) return;
+    // An omitted cell in the declared width column bakes as 0; no height column uses the frame.
+    const ColliderSize inherited = d.size.effective(11, 9);
+    CHECK(inherited.w == 0 && inherited.h == 9 && inherited.enabled);
+    d.resize(resize_collider_axis(0, 15, 4.0, d.max_w), 30);
+    const ColliderSize edited = d.size.effective(11, 9);
+    CHECK(edited.w == 8 && edited.h == 9);
+    const ColliderBounds bounds = collider_bounds(11, 9, edited);
+    CHECK(bounds.left == 2 && bounds.top == -1 && bounds.right == 18 && bounds.bottom == 17);
+    CHECK_EQ(resize_collider_axis(8, -30, 4.0, d.max_w), 0);
+    CHECK_EQ(resize_collider_axis(8, 800, 4.0, d.max_w), 255);  // u8 cannot store 4096
+    d.set_enabled(false);
+    CHECK(d.save(Access::Write, false));
+    phxtool::BundleWriter writer(2);
+    const std::string bundle = "build/e_collider_aabb.phxp";
+    const bool baked = phxtool::build_bin(writer, path, "prefabs") && writer.write(bundle);
+    CHECK(baked);
+    if (!baked) return;
+    std::string bytes;
+    phx::BundleHeader header{};
+    phx::TocEntry entry{};
+    const bool has_header = read_text(bundle, bytes) && bytes.size() >= sizeof(header);
+    CHECK(has_header);
+    if (!has_header) return;
+    std::memcpy(&header, bytes.data(), sizeof(header));
+    const bool has_entry = header.asset_count == 1 && size_t(header.toc_offset) + sizeof(entry) <= bytes.size();
+    CHECK(has_entry);
+    if (!has_entry) return;
+    std::memcpy(&entry, bytes.data() + header.toc_offset, sizeof(entry));
+    const bool has_blob = size_t(entry.offset) + entry.size <= bytes.size();
+    CHECK(has_blob);
+    if (!has_blob) return;
+    phx::TableView t;
+    const bool parsed = t.parse({bytes.data() + entry.offset, entry.size});
+    CHECK(parsed);
+    if (!parsed) return;
+    const auto hash = [](const char* s) { return phx::fnv1a(s); };
+    CHECK(t.count() == 2 && t.find(hash("type"), hash("hero")) == 0 && t.find(hash("type"), hash("coin")) == 1);
+    CHECK(t.get_int(0, hash("w")) == 8 && t.get_int(0, hash("h"), 9) == 9 && t.get_int(0, hash("collide"), 1) == 0);
+    CHECK(t.get_int(1, hash("w")) == 7 && t.get_int(1, hash("collide"), 1) == 1);
+    CHECK(t.get_hash(0, hash("components")) == hash("PlatformerController CameraFollow"));
+    CHECK(t.get_hash(1, hash("components")) == hash("Pickup"));
+}
+
+PHX_TEST(sprite_collider_refuses_open_and_externally_changed_prefabs) {
+    const std::string path = "build/e_collider_write_conflict.json";
+    const std::string before = R"({"struct":"Prefab","fields":[{"name":"type","type":"str8"},
+        {"name":"sprite","type":"str8"},{"name":"w","type":"u8"},{"name":"collide","type":"i8"}],
+        "records":[{"type":"hero","sprite":"hero","w":7}]})";
+    CHECK(write_file(path, before));
+    SpriteColliderDoc d;
+    CHECK(!d.load(path, "hero", "hero", Access::None));
+    const bool loaded = d.load(path, "hero", "hero", Access::Read);
+    CHECK(loaded);
+    if (!loaded) return;
+    CHECK(!d.size.enabled);  // omitted collide cell in an existing numeric column is zero
+    d.resize(4, 8);
+    CHECK(!d.save(Access::Read, false));
+    CHECK(!d.save(Access::Write, true));
+    std::string contents;
+    CHECK(read_text(path, contents) && contents == before);
+    std::string changed = before;
+    changed[changed.rfind('7')] = '5';
+    std::error_code ec;
+    const auto stamp = pfs::last_write_time(path, ec);
+    CHECK(!ec && write_file(path, changed));
+    pfs::last_write_time(path, stamp, ec);  // even without a distinguishable timestamp change
+    CHECK(!ec && !d.save(Access::Write, false) && d.dirty());
+    CHECK(read_text(path, contents) && contents == changed);
+}
+
 // =============================================================================================
 // TmapDoc (new operations) — re-read by the bake's tiled_load
 // =============================================================================================
@@ -871,9 +1050,138 @@ PHX_TEST(tmapdoc_stamps_spawns_usage) {
     CHECK(d.spawns.empty());
 }
 
+PHX_TEST(tile_collision_inherits_across_maps_and_clears_without_legacy_collision) {
+    using namespace phx;
+    using phxtool::TmapDoc;
+    const std::string dir = "build/e_shared_tiles";
+    std::error_code ec;
+    std::filesystem::remove_all(dir, ec);
+    CHECK(!ec && std::filesystem::create_directories(dir + "/maps", ec));
+    const std::string image = dir + "/atlas.png", sidecar = image + ".phxflags";
+    const std::string path_a = dir + "/first.tmj", path_b = dir + "/maps/second.tmj";
+    CHECK(PixelDoc::blank(16, 8, 0).save_png(image));
+    const std::string map_b = R"({"width":1,"height":1,"tilewidth":8,"tileheight":8,
+        "tilesets":[{"firstgid":31,"name":"atlas","image":"../atlas.png","tiles":[{"id":1,"class":"hazard"}]}],
+        "layers":[{"type":"tilelayer","name":"main","data":[32]}]})";
+    TmapDoc a = TmapDoc::blank(1, 1, 8, 8, "atlas"), b;
+    a.tileset_image = "atlas.png";
+    a.set_tile(0, 0, 0, 2);
+    CHECK(a.save_file(path_a) && write_file(path_b, map_b));
+    phxtool::BundleWriter bundle(2);
+    CHECK(phxtool::build_tmj(bundle, path_a, "legacy_empty") &&
+          phxtool::build_tmj(bundle, path_b, "legacy_embedded"));
+    CHECK(a.sync_tileset_collision(sidecar) && TmapDoc::load(map_b, b) &&
+          b.sync_tileset_collision(sidecar));
+    CHECK(b.tile_flag(32) == kTileFlagHazard);
+
+    a.set_tile_flag(2, kTileFlagOneWay);
+    CHECK(a.save_file(path_a) && b.sync_tileset_collision(sidecar));
+    CHECK(b.first_gid == 31 && b.tile(0, 0, 0) == 32 && b.tile_flag(32) == kTileFlagOneWay && b.tile_flag(31) == 0);
+    phxtool::TiledMap mirror;
+    std::string text;
+    CHECK(read_text(path_a, text) && phxtool::tiled_load(text, mirror) &&
+          mirror.tile_flags.size() == 3 && mirror.tile_flags[2] == kTileFlagOneWay);
+    CHECK(phxtool::build_tmj(bundle, path_b, "inherited"));
+
+    b.set_tile_flag(32, kTileFlagSolid); // unsaved conflicting edit in a second map
+    a.push_undo();
+    a.set_tile_flag(2, 0);
+    CHECK(a.undo() && a.tile_flag(2) == kTileFlagOneWay);
+    CHECK(a.redo() && a.has_tile_flags() && a.tile_flag(2) == 0);
+    CHECK(a.save_file(path_a) && phxtool::build_tmj(bundle, path_b, "cleared"));
+    std::string err;
+    CHECK(!b.save_file(path_b, &err) && err.find("changed") != std::string::npos && b.dirty);
+    CHECK(read_text(path_b, text) && text == map_b);
+    CHECK(TmapDoc::load(map_b, b) && b.sync_tileset_collision(sidecar) &&
+          b.has_tile_flags() && b.tile_flag(32) == 0);
+
+    CHECK(write_file(sidecar, R"({"tilewidth":16,"tileheight":8,"flags":[1]})"));
+    CHECK(!b.sync_tileset_collision(sidecar, &err) && err.find("grid") != std::string::npos);
+    CHECK(!phxtool::build_tmj(bundle, path_b, "wrong_grid"));
+    CHECK(write_file(sidecar, R"({"tilewidth":8,"tileheight":8,"flags":[1.5]})"));
+    CHECK(!b.sync_tileset_collision(sidecar, &err) && err.find("mask at tile 0") != std::string::npos);
+
+    struct CollisionGame final : Game {
+        const std::string path;
+        explicit CollisionGame(std::string p) : path(std::move(p)) {}
+        void on_start(App& app) override {
+            app.request_quit();
+            auto cache = ResourceCache::create(app.mem().persistent());
+            const bool mounted = cache && cache.val->mount(app.platform(), path.c_str()) == Status::Ok;
+            CHECK(mounted);
+            if (!mounted) return;
+            auto expect = [&](const char* name, uint16_t index, uint8_t flags, bool has_table) {
+                const auto result = cache.val->tilemap(fnv1a(name));
+                CHECK(result.ok());
+                if (!result.ok()) return;
+                const TilemapView m = result.unwrap();
+                TileGrid grid;
+                grid.tiles = m.indices; grid.w = m.width; grid.h = m.height;
+                grid.flags = m.tile_flags; grid.flag_count = m.tile_flag_count;
+                CHECK(m.indices[0] == index && (m.tile_flags != nullptr) == has_table);
+                CHECK_EQ(grid.flags_at(0, 0), flags);
+            };
+            expect("legacy_empty", 2, kTileSolid, false);
+            expect("legacy_embedded", 32, kTileHazard, true);
+            expect("inherited", 2, kTileOneWay, true);
+            expect("cleared", 2, 0, true);
+            cache.val->unmount_all(app.platform());
+        }
+    } game(dir + "/result.phxp");
+    const bool baked = bundle.write(game.path);
+    CHECK(baked);
+    if (!baked) return;
+    Config cfg = Config::from_defaults();
+    cfg.width = 32; cfg.height = 16; cfg.total_ram = 8u << 20;
+    cfg.max_entities = 16; cfg.frame_scratch = 64u << 10;
+    App app(cfg);
+    CHECK(app.run(&game) == 0);
+}
+
 // =============================================================================================
 // BinDoc (new operations) — re-read by the bake's build_bin
 // =============================================================================================
+PHX_TEST(table_float_cells_show_decimals_without_losing_f32_precision) {
+    phxtool::BinDoc table;
+    CHECK(phxtool::BinDoc::blank("Tuning", {"speed:f32"}, table));
+    table.add_record(0);
+    CHECK(table.set_cell_text(0, 0, "3e+01") && table.cell_text(0, 0) == "30.0");
+    CHECK(table.set_cell_text(0, 0, "-1e-4") && table.cell_text(0, 0) == "-0.0001");
+    CHECK(table.set_cell_text(0, 0, "1e-20") && table.cell_text(0, 0).find('e') != std::string::npos);
+    for (const char* value : {"-0.00010000001", "1.0000001", "999999.94", "3.4028234e38"}) {
+        CHECK(table.set_cell_text(0, 0, value));
+        phxtool::BinDoc reloaded;
+        CHECK(phxtool::BinDoc::load(table.save_json(), reloaded));
+        CHECK(float(reloaded.flt_cell(0, 0)) == float(table.flt_cell(0, 0)));
+    }
+}
+
+PHX_TEST(console_summary_keeps_results_and_diagnostics_and_raw_keeps_details) {
+    LogRing log;
+    const char output[] =
+        "$ make game-assets\n"
+        "g++ -c src/game.cpp\n"
+        "  + texture tiles 64x8\n"
+        "src/game.cpp:2:4: warning: unused variable\n"
+        "make[1]: *** [game] Interrupted\n"
+        "== Build: stopped (exit 143) in 0.1 s ==\n"
+        "== Bake assets: PASS (exit 0) in 0.2 s ==\n";
+    log.feed(output, sizeof(output) - 1);
+    std::vector<std::string> summary, raw;
+    for (size_t i = 0; i < log.size(); ++i) {
+        const auto& line = log.at(i);
+        if (show_console_line(line, false)) summary.push_back(line.text);
+        if (show_console_line(line, true)) raw.push_back(line.text);
+    }
+    CHECK(summary == std::vector<std::string>({
+        "src/game.cpp:2:4: warning: unused variable", "make[1]: *** [game] Interrupted",
+        "== Build: stopped (exit 143) in 0.1 s ==", "== Bake assets: PASS (exit 0) in 0.2 s =="}));
+    CHECK(raw == std::vector<std::string>({
+        "$ make game-assets", "g++ -c src/game.cpp", "  + texture tiles 64x8",
+        "src/game.cpp:2:4: warning: unused variable", "make[1]: *** [game] Interrupted",
+        "== Build: stopped (exit 143) in 0.1 s ==", "== Bake assets: PASS (exit 0) in 0.2 s =="}));
+}
+
 PHX_TEST(bindoc_typed_cells_and_schema_edits) {
     using phxtool::BinDoc;
     BinDoc d;
@@ -941,6 +1249,22 @@ PHX_TEST(project_kinds_fuzzy_and_diagnostics) {
     CHECK(!parse_diag("make: *** [Makefile:12: studio] Error 1", dg) && !parse_diag("PASS 12 checks", dg));
     CHECK(code_template("engine/core/include/phx/core/foo.h").find("#ifndef ENGINE_CORE_INCLUDE_PHX_CORE_FOO_H") != std::string::npos);
     CHECK(stem_of("a/b/hero.sheet.png") == "hero.sheet" && dir_name("a/b/c.txt") == "a/b" && join_path("a", "b") == "a/b");
+}
+
+PHX_TEST(debug_console_shows_crash_and_links_source_frames) {
+    for (const char* signal : {"Program received signal SIGSEGV, Segmentation fault.",
+                               "Thread 2 \"game\" received signal SIGSEGV, Segmentation fault."})
+        CHECK(show_console_line({signal, classify_line(signal)}, false));
+
+    const std::string frame = "#12 0x123 in main () at /home/me/My Game/src/main.cpp:42";
+    Diag dg;
+    CHECK(parse_gdb_frame(frame, dg) && dg.file == "/home/me/My Game/src/main.cpp" && dg.line == 42 && dg.col == 0);
+    CHECK(parse_gdb_frame("#0  crash () at C:/work/src/main.cpp:8", dg) &&
+          dg.file == "C:/work/src/main.cpp" && dg.line == 8);
+    CHECK(!parse_gdb_frame("#0  raise () from /usr/lib/libc.so.6", dg));
+    CHECK(!parse_gdb_frame("#0  crash () at src/main.cpp:0", dg));
+    CHECK(!parse_gdb_frame("#0  crash () at src/main.cpp:9999999999999", dg));
+    CHECK(!parse_gdb_frame("# comment at src/main.cpp:8", dg));
 }
 
 PHX_TEST(project_file_tree) {
@@ -1115,6 +1439,24 @@ PHX_TEST(projectdoc_parse_save_round_trip) {
     CHECK(project_slug("My Game 2!") == "my_game_2" && project_slug("") .empty());
 }
 
+PHX_TEST(named_collision_layers_round_trip_without_changing_masks) {
+    ProjectDoc p, saved;
+    CHECK(ProjectDoc::parse(R"({"collision_layers":["Player","","Door"]})", "/tmp/example", p));
+    p.collision_layers[15] = "Hidden";
+    CHECK(ProjectDoc::parse(p.to_json(), p.dir, saved));
+    CHECK(saved.collision_layers[0] == "Player" && saved.collision_layers[1].empty() &&
+          saved.collision_layers[2] == "Door" && saved.collision_layers[15] == "Hidden");
+    CHECK(collision_bit_label(saved.collision_layers, 1) == "0x0002  Unnamed bit 1");
+    CHECK(collision_bit_label(saved.collision_layers, 2) == "0x0004  Door");
+    CHECK(collision_bit_label(saved.collision_layers, 15) == "0x8000  Hidden");
+    CHECK(!ProjectDoc::parse(R"({"collision_layers":[5]})", p.dir, saved));
+    const auto signed_mask = collision_store_bits(1, 0x8001, INT16_MIN, INT16_MAX);
+    CHECK(signed_mask == -32767 && uint16_t(signed_mask) == 0x8001);
+    CHECK(collision_store_bits(0x10203040, 0x8001, INT32_MIN, INT32_MAX) == 0x10208001);
+    CHECK(collision_editable_bits(0, UINT8_MAX) == 0x00ff &&
+          collision_store_bits(0, 0x8001, 0, UINT8_MAX) == 1);
+}
+
 PHX_TEST(access_policy_is_the_project_boundary) {
     namespace fs = std::filesystem;
     std::error_code ec;
@@ -1160,6 +1502,147 @@ PHX_TEST(access_policy_is_the_project_boundary) {
     CHECK(path_within("/a/bc", "/a/b") == false && path_within("/a/b/c", "/a/b") && path_within("/a/b", "/a/b"));
 }
 
+PHX_TEST(asset_index_resolves_names_paths_and_spawn_overrides) {
+    namespace fs = std::filesystem;
+    const std::string root = canon_path("build/e_asset_index");
+    std::error_code ec;
+    fs::remove_all(root, ec);
+    fs::create_directories(root + "/art", ec);
+    fs::create_directories(root + "/other", ec);
+    CHECK(write_file(root + "/flow.json", R"({"records":[
+        {"name":"stage","kind":"level","map":"hero","music":"jump","text":"portrait"},
+        {"name":"intro","kind":"talk"}]})"));
+    CHECK(write_file(root + "/prefabs.json", R"({"records":[
+        {"type":"npc","sprite":"hero","Pickup_sound":"jump","Talk_conversation":"intro"}]})"));
+    CHECK(write_file(root + "/hero.tmj", R"({
+        "tilesets":[{"name":"tiles","image":"art/tiles.png"}],
+        "layers":[{"type":"objectgroup","objects":[{"id":8,"class":"npc","properties":[
+            {"name":"sprite","value":"frame"},{"name":"Checkpoint_sound","value":"jump"},
+            {"name":"label","value":"portrait"}]}]}]})"));
+    CHECK(write_file(root + "/dialogue.dlg", R"({
+        "speakers":[{"name":"Guide","portrait":"portrait"}],"conversations":[{"name":"intro"}]})"));
+    CHECK(write_file(root + "/art/hero.sprdef", "sheet frame.png 8 8\n"));
+    CHECK(write_file(root + "/art/sidecar.json", R"({"image":"frame.png","animations":{}})"));
+    for (const char* file : {"/art/frame.png", "/other/frame.png", "/art/portrait.png", "/art/tiles.png", "/jump.wav"})
+        CHECK(write_file(root + file, "x"));
+    AccessPolicy policy; policy.project_dir = root;
+    const auto index = AssetIndex::scan(root, [&](const std::string& p) { return policy.access(p); });
+    using Uses = std::vector<AssetUse>;
+    CHECK(index.scan_error.empty());
+    CHECK(index.used_by("hero.tmj") == Uses({{"flow.json", "map (stage)"}}));
+    CHECK(index.used_by("art/hero.sprdef") == Uses({{"prefabs.json", "sprite (npc)"}}));
+    CHECK(index.used_by("art/frame.png") == Uses({{"art/hero.sprdef", "sheet"}, {"art/sidecar.json", "image"},
+                                                 {"hero.tmj", "spawn #8 sprite"}}));
+    CHECK(index.used_by("other/frame.png") == Uses({{"hero.tmj", "spawn #8 sprite"}}));
+    CHECK(index.used_by("art/portrait.png") == Uses({{"dialogue.dlg", "portrait (Guide)"}}));
+    CHECK(index.used_by("art/tiles.png") == Uses({{"hero.tmj", "tileset image"}, {"hero.tmj", "tileset name"}}));
+    CHECK(index.used_by("prefabs.json") == Uses({{"flow.json", "default prefab table (stage)"}, {"hero.tmj", "spawn #8 prefab"}}));
+    CHECK(index.used_by("dialogue.dlg") == Uses({{"flow.json", "default dialogue asset (intro)"},
+                                                {"flow.json", "dialogue (intro)"}, {"prefabs.json", "Talk_conversation (npc)"}}));
+    CHECK(index.used_by("jump.wav") == Uses({{"flow.json", "music (stage)"}, {"hero.tmj", "spawn #8 Checkpoint_sound"},
+                                             {"prefabs.json", "Pickup_sound (npc)"}}));
+}
+
+PHX_TEST(asset_operations_preserve_files_and_enforce_project_access) {
+    namespace fs = std::filesystem;
+    const std::string base = canon_path("build/e_asset_ops");
+    const std::string root = base + "/project";
+    const std::string outside = base + "/other/hero.png";
+    const std::string staged = root + "/incoming/hero.png";
+    const std::string imported = root + "/assets/hero.png";
+    const std::string renamed = root + "/assets/hero2.png";
+    std::error_code ec;
+    fs::remove_all(base, ec);
+    fs::create_directories(base + "/other", ec);
+    fs::create_directories(root + "/incoming", ec);
+    fs::create_directories(root + "/assets", ec);
+    CHECK(write_file(outside, "outside"));
+    CHECK(write_file(staged, "inside"));
+    CHECK(write_file(root + "/assets/hero.sprdef", "sheet hero.png 8 8\n"));
+    CHECK(write_file(base + "/other/hidden.json", R"({"records":[{"type":"outside","sprite":"hero"}]})"));
+    AccessPolicy policy; policy.engine_root = base; policy.project_dir = root;
+    const AssetAccess access = [&](const std::string& p) { return policy.access(p); };
+    CHECK(!change_asset(access, AssetAction::Import, outside, imported).empty());
+    CHECK(!change_asset(access, AssetAction::Import, staged, root + "/../other/escape.png").empty());
+    CHECK(!change_asset(access, AssetAction::Rename, outside, imported).empty());
+    CHECK(!change_asset(access, AssetAction::Delete, outside).empty());
+    CHECK(!fs::exists(imported) && !fs::exists(base + "/other/escape.png") && read_head(outside) == "outside");
+    fs::create_symlink(outside, root + "/assets/alias.png", ec);
+    if (!ec) {
+        const std::string alias = root + "/assets/alias.png";
+        CHECK(!change_asset(access, AssetAction::Import, alias, imported).empty());
+        CHECK(!change_asset(access, AssetAction::Import, staged, alias).empty());
+        CHECK(!change_asset(access, AssetAction::Delete, alias).empty());
+        CHECK(fs::is_symlink(alias) && read_head(outside) == "outside");
+    }
+    fs::create_directory_symlink(base + "/other", root + "/escape", ec);
+    if (!ec) CHECK(!change_asset(access, AssetAction::Import, staged, root + "/escape/new.png").empty());
+    fs::create_symlink(base + "/other/hidden.json", root + "/assets/hidden.json", ec);
+    CHECK(change_asset(access, AssetAction::Import, staged, imported).empty());
+    CHECK(read_head(imported) == "inside" && read_head(staged) == "inside");
+    CHECK(!change_asset(access, AssetAction::Import, staged, imported).empty());
+    CHECK(!change_asset(access, AssetAction::Rename, imported, staged).empty());
+    CHECK(read_head(imported) == "inside" && read_head(staged) == "inside");
+    CHECK(!change_asset(access, AssetAction::Rename, imported, root + "/assets/hero.wav").empty());
+    const auto before = AssetIndex::scan(root, access);
+    CHECK(before.used_by("assets/hero.png") == std::vector<AssetUse>({{"assets/hero.sprdef", "sheet"}}));
+    CHECK(before.files.count({AssetKind::Table, "hidden"}) == 0);
+    CHECK(change_asset(access, AssetAction::Rename, imported, renamed).empty());
+    CHECK(!fs::exists(imported) && read_head(renamed) == "inside");
+    CHECK(read_head(root + "/assets/hero.sprdef") == "sheet hero.png 8 8\n");
+    CHECK(AssetIndex::scan(root, access).used_by("assets/hero2.png").empty());
+    CHECK(change_asset(access, AssetAction::Delete, renamed).empty());
+    CHECK(!fs::exists(renamed) && read_head(staged) == "inside" && read_head(outside) == "outside");
+}
+
+PHX_TEST(asset_problems_resolve_scoped_links_and_report_the_source) {
+    namespace fs = std::filesystem;
+    const std::string root = canon_path("build/e_asset_problems");
+    std::error_code ec;
+    fs::remove_all(root, ec);
+    fs::create_directories(root + "/assets", ec);
+    CHECK(write_file(root + "/assets/flow.json", R"({"records":[
+        {"name":"stage","kind":"level","next":"other","music":"missing_music"},
+        {"name":"intro","kind":"talk"}]})"));
+    CHECK(write_file(root + "/assets/other_flow.json", R"({"records":[{"name":"other","kind":"end"}]})"));
+    CHECK(write_file(root + "/assets/level.tmj", R"({"layers":[{"type":"objectgroup","objects":[
+        {"id":4,"class":"marker","properties":[{"name":"sprite","value":"missing_spawn_sprite"},
+            {"name":"Exit_target","value":"other"},{"name":"Checkpoint_sound","value":"<none>"}]},
+        {"id":5,"type":"npc"}]}]})"));
+    CHECK(write_file(root + "/assets/prefabs.json", R"({"records":[
+        {"type":"npc","sprite":"plain_png","Talk_conversation":"missing_talk","Pickup_sound":"missing_pickup"}]})"));
+    CHECK(write_file(root + "/assets/plain_png.png", "x"));
+    CHECK(write_file(root + "/assets/dialogue.dlg", R"({
+        "speakers":[{"name":"Guide","portrait":"missing_portrait"}],
+        "conversations":[
+            {"name":"intro","nodes":[{"id":"start","speaker":"Implicit","text":"Hi","next":"end",
+                "choices":[{"text":"Go","next":"lost"}]}]},
+            {"name":"separate","nodes":[{"id":"lost","text":"This cannot resolve intro's link"}]}]})"));
+    ProjectDoc project; project.dir = root;
+    AccessPolicy policy; policy.project_dir = root;
+    const auto index = AssetIndex::scan_project(project, [&](const std::string& p) { return policy.access(p); });
+    auto has = [&](bool error, const char* file, const char* field, const char* message) {
+        return std::any_of(index.problems.begin(), index.problems.end(), [&](const AssetProblem& p) {
+            return p.error == error && p.from == AssetUse{file, field} && p.message.find(message) != std::string::npos;
+        });
+    };
+    CHECK(index.problems.size() == 9);
+    CHECK(has(true, "assets/flow.json", "next (stage)", "'other'"));
+    CHECK(has(true, "assets/flow.json", "music (stage)", "'missing_music'"));
+    CHECK(has(true, "assets/prefabs.json", "Talk_conversation (npc)", "'missing_talk'"));
+    CHECK(has(true, "assets/prefabs.json", "Pickup_sound (npc)", "'missing_pickup'"));
+    CHECK(has(true, "assets/level.tmj", "spawn #4 sprite", "'missing_spawn_sprite'"));
+    CHECK(has(true, "assets/level.tmj", "spawn #4 Exit_target", "'other'"));
+    CHECK(has(true, "assets/dialogue.dlg", "portrait (Guide)", "'missing_portrait'"));
+    CHECK(has(true, "assets/dialogue.dlg", "", "choice 1: next 'lost'"));
+    CHECK(has(false, "assets/level.tmj", "spawn #4 prefab", "'marker'"));
+    project.assets.push_back("missing_root");
+    const auto failed_scan = AssetIndex::scan_project(project, [&](const std::string& p) { return policy.access(p); });
+    CHECK(std::any_of(failed_scan.problems.begin(), failed_scan.problems.end(), [](const AssetProblem& p) {
+        return p.error && p.from.file == ProjectDoc::kFile && p.message.find("missing_root") != std::string::npos;
+    }));
+}
+
 PHX_TEST(project_launch_command_and_discovery) {
     ProjectLaunch l;
     l.label = "Play"; l.command = "make -C \"$PHX_ROOT\" play PROJECT=\"$PHX_PROJECT\"";
@@ -1183,6 +1666,39 @@ PHX_TEST(project_launch_command_and_discovery) {
           std_l[8].command.find("project-budget PROJECT=") != std::string::npos);
     CHECK(std_l[3].group == "console" && std_l[3].command.find("play-gba PROJECT=") != std::string::npos &&
           std_l[4].group == "console" && std_l[4].command.find("play-psp PROJECT=") != std::string::npos);
+}
+
+PHX_TEST(flow_choices_offer_typed_bake_names_and_live_screen_names) {
+    phxtool::BinDoc flow;
+    CHECK(phxtool::BinDoc::blank("Screen", {"name:str16", "kind:str8", "map:str8", "next:str16",
+                                            "music:str16", "dialogue:str16", "text:str64"}, flow));
+    flow.add_record(0);
+    flow.set_str(0, 0, "new_screen");
+    namespace fs = std::filesystem;
+    const std::string root = canon_path("build/e_flow_choices");
+    std::error_code ec;
+    fs::create_directories(root + "/assets", ec);
+    CHECK(write_file(root + "/phxproject.json", R"({"name":"Choices","assets":["assets"]})"));
+    CHECK(write_file(root + "/assets/dialogue.dlg", R"({"conversations":[{"name":"greeting"}]})"));
+    const std::vector<std::string> files{"assets/stage.tmj", "assets/too_long_to_fit.tmj", "assets/tile_art.png",
+                                         "incoming/not_staged.tmj", "assets/theme.song", "assets/theme.wav", "assets/dialogue.dlg"};
+    const auto names = [&](FlowChoice kind) {
+        const auto access = [&](const std::string& p) { return path_within(p, root) ? Access::Write : Access::None; };
+        return flow_asset_names(kind, root, files, access);
+    };
+    using List = std::vector<std::string>;
+    CHECK(is_flow_table(flow, "story.json"));
+    CHECK(flow_choices(flow, 1) == List({"title", "level", "talk", "end"}));
+    CHECK(flow_choices(flow, 2, names(FlowChoice::Map)) == List({"", "stage"}));
+    CHECK(flow_choices(flow, 3) == List({"", "new_screen"}));
+    flow.set_str(0, 0, "renamed");
+    CHECK(flow_choices(flow, 3) == List({"", "renamed"}));
+    CHECK(flow_choices(flow, 4, names(FlowChoice::Music)) == List({"", "theme"}));
+    CHECK(flow_choices(flow, 5, names(FlowChoice::Dialogue)) == List({"", "greeting"}));
+    CHECK(flow_choices(flow, 6).empty());
+    phxtool::BinDoc inventory;
+    CHECK(phxtool::BinDoc::blank("Inventory", {"name:str16", "kind:str8", "price:u16"}, inventory));
+    CHECK(!is_flow_table(inventory, "inventory.json"));
 }
 
 PHX_TEST(map_editor_draws_spawns_as_their_prefab_sprites) {
@@ -1210,6 +1726,186 @@ PHX_TEST(map_editor_draws_spawns_as_their_prefab_sprites) {
     files.push_back("assets/more.json");
     const std::map<std::string, SpawnArt> art2 = resolve_spawn_art(dir, files);
     CHECK(art2.count("crate") && art2.at("crate").w == 64 && art2.at("crate").h == 8 && !art2.count("ghost"));
+}
+
+namespace {
+
+struct InspectorHost final : Host {
+    phx::Renderer& r;
+    twk::Gui g;
+    twk::Input in;
+    std::string dir;
+    InspectorHost(phx::Renderer& renderer, const std::string& root) : r(renderer), dir(root) { g.init(r); }
+    twk::Gui& gui() override { return g; }
+    phx::Renderer& renderer() override { return r; }
+    const std::string& root() const override { return dir; }
+    uint64_t ticks() const override { return g.frame; }
+    void toast(const std::string&, Toast) override {}
+    void modal(const std::string&, int, int, std::function<bool(twk::Gui&, Rect)>) override {}
+    bool modal_open() const override { return false; }
+    std::vector<std::string> files_with(const std::vector<std::string>&) override { return {"assets/prefabs.json"}; }
+
+    void draw(DocView& view) {
+        r.begin_frame(phx::Camera2D{});
+        g.begin(&r, nullptr, in, 640, 360);
+        view.draw(*this, {0, 0, 640, 360});
+        g.end();
+        r.end_frame();
+        in.reset_frame();
+    }
+    void click(DocView& view, int x, int y) {
+        in.mx = x; in.my = y;
+        in.held = in.pressed = twk::kMouseL;
+        draw(view);
+        in.held = 0; in.released = twk::kMouseL;
+        draw(view);
+    }
+    void enter(DocView& view, const char* text) {
+        in.text = text;
+        in.keys.push_back({PHX_KEY_ENTER, 0});
+        draw(view);
+    }
+};
+
+template <class F>
+void run_inspector_test(const char* schema, const char* prefabs, const F& run) {
+    namespace fs = std::filesystem;
+    using namespace phx;
+    const fs::path dir = fs::temp_directory_path() /
+                        ("phx-inspector-" + std::to_string(std::random_device{}()));
+    std::error_code ec;
+    const bool made = fs::create_directory(dir, ec);
+    CHECK(made);
+    if (!made) return;
+    const std::string root = dir.generic_string();
+    const bool ready = fs::create_directory(dir / "build", ec) && fs::create_directory(dir / "assets", ec) &&
+                       (!schema || write_file(root + "/build/components.json", schema)) &&
+                       write_file(root + "/assets/prefabs.json", prefabs);
+    CHECK(ready);
+    if (ready) {
+        struct InspectorGame final : Game {
+            const std::string& root;
+            const F& run;
+            InspectorGame(const std::string& path, const F& callback) : root(path), run(callback) {}
+            void on_start(App& app) override {
+                app.request_quit();
+                InspectorHost h(app.render(), root);
+                run(h);
+            }
+        } game(root, run);
+        Config cfg = Config::from_defaults();
+        cfg.width = 640; cfg.height = 360;
+        cfg.total_ram = 16u << 20; cfg.frame_scratch = 1u << 20;
+        App app(cfg);
+        CHECK(app.run(&game) == 0);
+    }
+    fs::remove_all(dir, ec);
+    CHECK(!ec);
+}
+
+} // namespace
+
+PHX_TEST(prefab_inspector_uses_stock_components_until_the_project_exports_its_own) {
+    run_inspector_test(nullptr,
+        R"({"struct":"Prefab","fields":[{"name":"type","type":"str16"}],"records":[{"type":"player"}]})",
+        [](InspectorHost& h) {
+            const std::string path = join_path(h.root(), "assets/prefabs.json");
+            auto view = make_table_view(h, path, nullptr);
+            CHECK(bool(view));
+            if (!view) return;
+
+            ComponentSchemaCache cache;
+            const auto& stock = cache.get(h);
+            CHECK(stock.comps.size() == 8 && stock.find("Patrol") && stock.find("Talk") && !stock.find("EditorTuning"));
+            const auto* controller = stock.find("PlatformerController");
+            CHECK(controller && controller->fields.size() == 6 && controller->fields[2].hash_default);
+            h.click(*view, 500, 38);  // attach PlatformerController without having built the game
+            CHECK(view->dirty() && view->save(h, nullptr));
+            phxtool::BinDoc d;
+            CHECK(phxtool::BinDoc::load(read_head(path, 65536), d));
+            CHECK(record_has_component(d, 0, "PlatformerController"));
+            CHECK(d.cell_text(0, component_field_index(d, "PlatformerController_speed")) ==
+                  phxtool::BinDoc::fmt_float(phx::s_to_double(phx::PlatformerController{}.speed)));
+
+            CHECK(write_file(join_path(h.root(), "build/components.json"),
+                R"({"components":[{"name":"Health","fields":[{"name":"hp","type":"i16","default":3}]}]})"));
+            for (int i = 0; i < 30; ++i) h.draw(*view);
+            const auto& project = cache.get(h);
+            CHECK(project.comps.size() == 1 && project.find("Health") && !project.find("PlatformerController"));
+            h.click(*view, 500, 38);  // same open inspector now offers Health, not the stock list
+            CHECK(view->save(h, nullptr) && phxtool::BinDoc::load(read_head(path, 65536), d));
+            CHECK(record_has_component(d, 0, "PlatformerController") && record_has_component(d, 0, "Health"));
+            CHECK(d.cell_text(0, component_field_index(d, "Health_hp")) == "3");
+        });
+}
+
+PHX_TEST(prefab_inspector_edits_missing_columns_and_resets_inline) {
+    run_inspector_test(R"({"components":[{"name":"Health","fields":[{"name":"hp","type":"i16","default":3}]}]})",
+        R"({"struct":"Prefab","fields":[{"name":"type","type":"str16"},{"name":"components","type":"str64"}],
+            "records":[{"type":"player","components":"Health"},{"type":"other","components":"Health"},{"type":"empty"}]})",
+        [](InspectorHost& h) {
+            const std::string path = join_path(h.root(), "assets/prefabs.json");
+            auto view = make_table_view(h, path, nullptr);
+            CHECK(bool(view));
+            if (!view) return;
+            h.click(*view, 575, 54);  // Health > hp: missing column, C++ default of 3
+            CHECK(h.g.text_focus() && h.g.edit().buf == "3");
+            h.enter(*view, "4");
+            CHECK(view->dirty() && view->save(h, nullptr));
+            phxtool::BinDoc d;
+            CHECK(phxtool::BinDoc::load(read_head(path, 65536), d));
+            const size_t column = component_field_index(d, "Health_hp");
+            CHECK(d.cell_text(0, column) == "4" && d.cell_text(1, column) == "3" && !d.has_cell(2, column));
+            h.click(*view, 629, 54);  // reset
+            CHECK(view->save(h, nullptr) && phxtool::BinDoc::load(read_head(path, 65536), d));
+            CHECK(d.cell_text(0, column) == "3");
+            CHECK(view->undo() && view->save(h, nullptr) && phxtool::BinDoc::load(read_head(path, 65536), d));
+            CHECK(d.cell_text(0, column) == "4");
+        });
+}
+
+PHX_TEST(map_inspector_authors_reflected_spawn_properties_by_name) {
+    run_inspector_test(
+        R"({"components":[{"name":"Stompable","fields":[{"name":"bounce","type":"scalar","default":160},
+             {"name":"score","type":"i16","default":10},{"name":"sound","type":"hash","has_default":false}]}]})",
+        R"({"struct":"Prefab","fields":[{"name":"type","type":"str16"},{"name":"components","type":"str64"},
+             {"name":"Stompable_score","type":"i16"}],
+             "records":[{"type":"ember","components":"Stompable","Stompable_score":12}]})",
+        [](InspectorHost& h) {
+            const std::string path = join_path(h.root(), "assets/level.tmj");
+            auto map = phxtool::TmapDoc::blank(4, 2, 8, 8, "tiles");
+            map.add_spawn("ember", 4, 4);
+            map.set_prop(0, "custom", "string", "keep");
+            auto view = make_map_view_new(h, path, map);
+            h.click(*view, 592, 7);  // Spawns
+            h.click(*view, 512, 40); // the ember row
+            h.click(*view, 548, 197); // Stompable_score value, inherited from the prefab
+            CHECK(h.g.text_focus() && h.g.edit().buf == "12");
+            h.enter(*view, "25");
+            h.click(*view, 548, 227);
+            h.enter(*view, phx::kReflectedHashNone);
+            CHECK(view->save(h, nullptr) && phxtool::TmapDoc::load(read_head(path, 65536), map));
+            const std::vector<phxtool::TiledProp> overrides{
+                {"custom", "string", "keep"}, {"Stompable_score", "int", "25"},
+                {"Stompable_sound", "string", phx::kReflectedHashNone}};
+            CHECK(map.spawns.size() == 1 && map.spawns[0].props == overrides);
+            h.click(*view, 629, 197);
+            h.click(*view, 629, 227);
+            CHECK(view->save(h, nullptr) && phxtool::TmapDoc::load(read_head(path, 65536), map));
+            CHECK(map.spawns.size() == 1 && map.spawns[0].props.size() == 1 && map.spawns[0].props[0] == overrides[0]);
+            view->release(h);
+        });
+}
+
+PHX_TEST(reflected_hash_schema_distinguishes_cpp_default_from_none) {
+    const char* path = "build/e_hash_defaults.json";
+    CompSchema schema;
+    CHECK(phx::write_component_schema(path) && CompSchema::parse(read_head(path, 65536), schema));
+    const auto* tuning = schema.find("EditorTuning");
+    CHECK(tuning && tuning->fields.size() == 6);
+    if (!tuning || tuning->fields.size() != 6) return;
+    CHECK(tuning->fields[3].hash_default && !tuning->fields[4].hash_default);
+    CHECK(tuning->fields[5].default_text() == "4294967295");
 }
 
 PHX_TEST(prefab_inspector_applies_reflected_components) {
@@ -1266,8 +1962,8 @@ PHX_TEST(prefab_toggle_preserves_defaults_and_overrides_in_baked_level) {
     phxtool::BinDoc doc;
     CHECK(phxtool::BinDoc::load(R"({"struct":"Prefab","fields":[{"name":"type","type":"str16"},
         {"name":"components","type":"str64"},{"name":"Patrol_range","type":"i16"},
-        {"name":"EditorTuning_delay","type":"i16"}],"records":[
-        {"type":"a","components":"Patrol EditorTuning","Patrol_range":24,"EditorTuning_delay":0},
+        {"name":"EditorTuning_delay","type":"i16"},{"name":"EditorTuning_target","type":"str16"}],"records":[
+        {"type":"a","components":"Patrol EditorTuning","Patrol_range":24,"EditorTuning_delay":0,"EditorTuning_target":"dock"},
         {"type":"b"},{"type":"c"}]})", doc));
     CHECK(set_record_component(doc, 1, *patrol, true));
     CHECK(set_record_component(doc, 1, *tuning, true));
@@ -1278,6 +1974,7 @@ PHX_TEST(prefab_toggle_preserves_defaults_and_overrides_in_baked_level) {
     CHECK(doc.cell_text(1, field("EditorTuning_delay")) == "6");  // existing column, unconfigured cell
     CHECK(doc.set_cell_text(1, field("Patrol_speed"), "12"));
     CHECK(doc.set_cell_text(1, field("EditorTuning_delay"), "0"));
+    CHECK(doc.set_cell_text(1, field("EditorTuning_target"), kReflectedHashNone));
     CHECK(set_record_component(doc, 1, *patrol, false));
     CHECK(set_record_component(doc, 1, *tuning, false));
     CHECK(phxtool::BinDoc::load(doc.save_json(), doc));
@@ -1291,6 +1988,14 @@ PHX_TEST(prefab_toggle_preserves_defaults_and_overrides_in_baked_level) {
     map.add_spawn("b", 20, 4);
     map.add_spawn("c", 28, 4);
     map.set_prop(0, "body", "int", "1");
+    map.add_spawn("a", 12, 4);
+    map.spawns[3].name = "clear_target";
+    map.set_prop(3, "EditorTuning_target", "string", kReflectedHashNone);
+    map.add_spawn("b", 12, 12);
+    map.spawns[4].name = "named_target";
+    map.set_prop(4, "EditorTuning_target", "string", "none");  // ordinary names aren't reserved
+    map.add_spawn("default", 20, 12);
+    map.set_prop(5, "components", "string", "EditorTuning");   // no prefab row/hash override
     phxtool::BundleWriter writer(2);
     const bool baked = doc.save_file(table_path) && map.save_file(map_path) &&
                        PixelDoc::blank(8, 8, 0xff0000ffu).save_png(tiles_path) &&
@@ -1309,7 +2014,7 @@ PHX_TEST(prefab_toggle_preserves_defaults_and_overrides_in_baked_level) {
             const bool mounted = cache && cache.val->mount(app.platform(), bundle) == Status::Ok;
             CHECK(mounted);
             if (!mounted) return;
-            Level level;
+            phx::Level level;
             PhysicsWorld physics;
             const auto status = level.load(app, *cache.val, &physics);
             CHECK(status == Status::Ok);
@@ -1325,6 +2030,14 @@ PHX_TEST(prefab_toggle_preserves_defaults_and_overrides_in_baked_level) {
                 CHECK(at && at->strength == EditorTuning{}.strength && at->enabled && at->delay == 0);
                 CHECK(bp && bp->speed == s_from_int(12) && bp->range == Patrol{}.range);
                 CHECK(bt && bt->strength == EditorTuning{}.strength && bt->enabled && bt->delay == 0);
+                CHECK(at && at->target == "dock"_hash && at->optional == 0 && at->mask == UINT32_MAX);
+                CHECK(bt && bt->target == 0);
+                const auto* cleared = world.get<EditorTuning>(level.find_named(world, "clear_target"_hash));
+                const auto* named = world.get<EditorTuning>(level.find_named(world, "named_target"_hash));
+                const auto* fallback = world.get<EditorTuning>(level.find(world, "default"_hash));
+                CHECK(cleared && cleared->target == 0);
+                CHECK(named && named->target == "none"_hash);
+                CHECK(fallback && fallback->target == EditorTuning{}.target);
                 CHECK(!world.has<Patrol>(c) && !world.has<EditorTuning>(c));
                 Behaviours behaviours;
                 behaviours.start(app, level, *cache.val, physics);
@@ -1341,6 +2054,39 @@ PHX_TEST(prefab_toggle_preserves_defaults_and_overrides_in_baked_level) {
     cfg.total_ram = 8u << 20; cfg.frame_scratch = 64u << 10; cfg.max_entities = 16;
     App app(cfg);
     CHECK(app.run(&game) == 0);
+}
+
+PHX_TEST(budget_card_warns_only_above_eighty_percent_and_keeps_failed_stores) {
+    using Severity = phxstudio::Level;
+    BudgetReport report;
+    const auto severity = [&](uint64_t used) {
+        report.arena_used = used;
+        return budget_lines("gba", report, {}).front().level;
+    };
+    // Audit measurements are still readable even without the extended ECS data.
+    CHECK(BudgetReport::parse(R"({"budget":1,"target":"gba","arena":{"used":156312,"capacity":163488}})", report));
+    if (!report.ok) return;
+    const auto old = budget_lines("gba", report, {});
+    CHECK(old.front().level == Severity::Close && old.front().note.find("above 80%") != std::string::npos);
+    CHECK(report.stores.empty());
+    report.arena_cap = 1000;
+    CHECK(severity(799) == Severity::Ok);
+    CHECK(severity(800) == Severity::Ok);
+    CHECK(severity(801) == Severity::Close);
+    CHECK(severity(1001) == Severity::Over);
+
+    CHECK(BudgetReport::parse(R"({"budget":1,"target":"gba","arena":{"used":650,"capacity":1000},
+        "ecs":{"stores":[{"name":"Player","bytes":52},{"name":"Physics","bytes":164},
+                        {"name":"game::Enemy","bytes":16,"failed":true}]}})", report));
+    if (!report.ok) return;
+    CHECK(report.stores.size() == 3);
+    if (report.stores.size() == 3) {
+        CHECK(report.stores[0].name == "game::Enemy" && report.stores[0].bytes == 16 && report.stores[0].failed);
+        CHECK(report.stores[1].name == "Physics" && report.stores[1].bytes == 164 && !report.stores[1].failed);
+        CHECK(report.stores[2].name == "Player" && report.stores[2].bytes == 52);
+    }
+    const auto failed = budget_lines("gba", report, {});
+    CHECK(failed.front().level == Severity::Over && failed.front().note.find("allocation failed") != std::string::npos);
 }
 
 PHX_TEST(project_identity_and_build_configuration) {
@@ -1362,6 +2108,65 @@ PHX_TEST(project_identity_and_build_configuration) {
     CHECK(!ProjectDoc::parse(R"({"source":["../outside"]})", "/tmp/game", p, &err));
     CHECK(!ProjectDoc::parse(R"({"id":"My Game"})", "/tmp/game", p, &err));
     CHECK(!ProjectDoc::parse(R"({"build":"unknown"})", "/tmp/game", p, &err));
+}
+
+PHX_TEST(new_project_defaults_outside_checkout_without_writing_until_create) {
+    namespace fs = std::filesystem;
+    const fs::path tmp = fs::temp_directory_path() /
+                         ("phx-editors-new-location-" + std::to_string(std::random_device{}()));
+    std::error_code ec;
+    const bool made = fs::create_directory(tmp, ec);
+    CHECK(made);
+    if (!made) return;
+    const fs::path home = tmp / "user", checkout = tmp / "checkout";
+    CHECK(fs::create_directory(home, ec) && fs::create_directories(checkout / "engine", ec));
+    const AccessPolicy policy{false, canon_path(checkout.string()), {}};
+    const std::string location = default_project_parent(policy.engine_root, {home}, tmp);
+    CHECK(location == canon_path((home / "Documents" / "Phosphorus").string()));
+    CHECK(!fs::exists(home / "Documents"));
+    CHECK(default_project_parent(policy.engine_root, {"relative", checkout}, tmp) ==
+          canon_path((tmp / "Phosphorus").string()));
+    CHECK(default_project_parent(policy.engine_root, {checkout}, checkout).empty());
+    CHECK(!fs::exists(tmp / "Phosphorus"));
+
+    std::string error;
+    CHECK(new_project_destination(policy, "engine", "rejected", error).empty() && !error.empty());
+    CHECK(new_project_destination(policy, {}, "rejected", error).empty() && !error.empty());
+    CHECK(!fs::exists(checkout / "engine" / "rejected"));
+#if !defined(_WIN32)
+    fs::create_directory_symlink(checkout / "engine", home / "linked", ec);
+    CHECK(!ec);
+    if (!ec) CHECK(new_project_destination(policy, (home / "linked").string(), "rejected", error).empty());
+#endif
+    const std::string dir = new_project_destination(policy, location, "my_game", error);
+    CHECK(!dir.empty() && error.empty() && create_project(dir, "My Game", &error));
+    CHECK(ProjectDoc::is_project_dir((home / "Documents" / "Phosphorus" / "my_game").string()));
+    fs::remove_all(tmp, ec);
+    CHECK(!ec);
+}
+
+PHX_TEST(new_project_folder_picker_browses_nearest_existing_parent_and_only_directories) {
+    namespace fs = std::filesystem;
+    const fs::path tmp = fs::temp_directory_path() /
+                         ("phx-editors-folder-picker-" + std::to_string(std::random_device{}()));
+    std::error_code ec;
+    const bool made = fs::create_directory(tmp, ec);
+    CHECK(made);
+    if (!made) return;
+    const fs::path location = tmp / "My Projects";
+    CHECK(fs::create_directories(location / "zeta", ec) && fs::create_directory(location / "alpha", ec));
+    CHECK(write_file((location / "file.txt").string(), "not a folder"));
+    const fs::path typed = location / "not-yet-created" / "also-missing";
+    ProjectFolderPicker picker;
+    CHECK(picker.start(typed) && picker.folder() == canon_path(location.string()));
+    CHECK((picker.children() == std::vector<std::string>{"alpha", "zeta"}));
+    CHECK(!picker.enter(2) && picker.folder() == canon_path(location.string()));
+    CHECK(picker.enter(1) && picker.folder() == canon_path((location / "zeta").string()) && picker.children().empty());
+    CHECK(picker.up() && picker.folder() == canon_path(location.string()));
+    CHECK(picker.up() && picker.folder() == canon_path(tmp.string()));
+    CHECK(!fs::exists(typed.parent_path()));
+    fs::remove_all(tmp, ec);
+    CHECK(!ec);
 }
 
 PHX_TEST(external_project_prefab_types_are_listed) {

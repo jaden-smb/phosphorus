@@ -29,6 +29,9 @@ namespace phx {
 
 enum class FieldType : uint8_t { I8, U8, I16, U16, I32, U32, Bool, Scalar, Hash };
 
+// Reserved author text for a reflected NameHash override of zero.
+inline constexpr char kReflectedHashNone[] = "<none>";
+
 struct FieldInfo {
     const char* name;
     FieldType   type;
@@ -45,8 +48,8 @@ struct ComponentInfo {
     void* (*add)(ecs::World&, ecs::Entity);
     // The entity's instance, or nullptr when it has none (tools: the live inspector).
     void* (*get)(ecs::World&, ecs::Entity);
-    // Write a default-constructed instance into `out` (size bytes): the defaults tools show.
-    void  (*make_default)(void* out);
+    // Call visit with a correctly aligned, default-constructed instance, valid during the call.
+    void (*visit_default)(void* context, void (*visit)(void*, const void*));
 };
 
 // The component types a PHX_FIELD can describe.
@@ -103,7 +106,7 @@ inline const ComponentInfo* find_reflected(NameHash name) {
             uint8_t(sizeof(kFields) / sizeof(kFields[0])),                                         \
             [](::phx::ecs::World& w, ::phx::ecs::Entity e) -> void* { return &w.add<T>(e, T{}); }, \
             [](::phx::ecs::World& w, ::phx::ecs::Entity e) -> void* { return w.get<T>(e); },        \
-            [](void* out) { *static_cast<T*>(out) = T{}; } };                                      \
+            [](void* context, void (*visit)(void*, const void*)) { const T value{}; visit(context, &value); } }; \
         const bool kRegistered = ::phx::reflect_detail::add(&kInfo);                               \
     }                                                                                              \
     static_assert(std::is_trivially_copyable<T>::value, "PHX_COMPONENT: components are plain data")

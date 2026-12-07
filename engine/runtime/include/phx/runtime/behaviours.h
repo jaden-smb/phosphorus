@@ -89,6 +89,19 @@ struct Talk {
     bool     auto_start   = false;         // start on the first touch, without Up (then as usual)
 };
 
+// The runtime registration and Studio's pre-Build schema use this same list (with reflect.h).
+#define PHX_STOCK_BEHAVIOUR_COMPONENTS(X)                                                        \
+    X(PlatformerController, PHX_FIELD(PlatformerController, speed), PHX_FIELD(PlatformerController, jump), \
+      PHX_FIELD_HASH(PlatformerController, jump_sound), PHX_FIELD_HASH(PlatformerController, idle_clip),    \
+      PHX_FIELD_HASH(PlatformerController, walk_clip), PHX_FIELD_HASH(PlatformerController, jump_clip));    \
+    X(Patrol, PHX_FIELD(Patrol, speed), PHX_FIELD(Patrol, range));                                 \
+    X(Pickup, PHX_FIELD(Pickup, value), PHX_FIELD_HASH(Pickup, counter), PHX_FIELD_HASH(Pickup, sound));     \
+    X(Hazard, PHX_FIELD_HASH(Hazard, sound));                                                      \
+    X(Checkpoint, PHX_FIELD_HASH(Checkpoint, sound));                                              \
+    X(Exit, PHX_FIELD_HASH(Exit, target));                                                          \
+    X(CameraFollow, PHX_FIELD(CameraFollow, offset_y));                                            \
+    X(Talk, PHX_FIELD_HASH(Talk, conversation), PHX_FIELD(Talk, auto_start));
+
 class Behaviours {
 public:
     static constexpr uint32_t kMaxHits     = 64;
@@ -157,10 +170,12 @@ bool play_clip(ecs::World& w, ecs::Entity e, NameHash clip);
 // "hurt"_hash. False when no transition fired (no Animator, or no edge for it from this clip).
 bool anim_trigger(ecs::World& w, ecs::Entity e, NameHash trigger);
 
-// "Play from here": the next Behaviours::start puts the player (and its respawn point) at (x, y)
-// instead of its spawn, once. The desktop entry sets it from PHX_PLAY_FROM="x,y", which Phosphorus
-// Studio's map editor passes when you play from a spot on the map.
-void set_start_override(int32_t x, int32_t y);
+// "Play from here": start the player (and its respawn point) at (x, y), once.
+// If map is supplied, only that tilemap can consume the override. GameFlow also uses
+// the map to choose its initial level. The desktop entry sets these from the editor's launch.
+void set_start_override(int32_t x, int32_t y, NameHash map = 0);
+NameHash start_override_map();
+void clear_start_override();
 
 } // namespace phx
 #endif // PHX_RUNTIME_BEHAVIOURS_H

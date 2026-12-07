@@ -100,6 +100,7 @@ public:
 
     bool      loaded()    const { return map_ != kNoTilemap; }
     TilemapId map()       const { return map_; }
+    NameHash  map_name()  const { return map_name_; }       // bundle asset, 0 when unloaded
     const TilemapView& tilemap() const { return view_; }
     int32_t   width_px()  const { return int32_t(view_.width) * view_.tile_w; }
     int32_t   height_px() const { return int32_t(view_.height) * view_.tile_h; }
@@ -147,6 +148,7 @@ private:
     uint32_t    cache_n_ = 0;
 
     TilemapView view_{};
+    NameHash    map_name_ = 0;
     TilemapId   map_ = kNoTilemap;
     TextureId   tileset_ = kNoTexture;
     TileGrid    grid_{};

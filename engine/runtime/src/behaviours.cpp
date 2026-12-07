@@ -7,23 +7,22 @@
 
 namespace phx {
 
-PHX_COMPONENT(PlatformerController, PHX_FIELD(PlatformerController, speed), PHX_FIELD(PlatformerController, jump),
-              PHX_FIELD_HASH(PlatformerController, jump_sound), PHX_FIELD_HASH(PlatformerController, idle_clip),
-              PHX_FIELD_HASH(PlatformerController, walk_clip), PHX_FIELD_HASH(PlatformerController, jump_clip));
-PHX_COMPONENT(Patrol, PHX_FIELD(Patrol, speed), PHX_FIELD(Patrol, range));
-PHX_COMPONENT(Pickup, PHX_FIELD(Pickup, value), PHX_FIELD_HASH(Pickup, counter), PHX_FIELD_HASH(Pickup, sound));
-PHX_COMPONENT(Hazard, PHX_FIELD_HASH(Hazard, sound));
-PHX_COMPONENT(Checkpoint, PHX_FIELD_HASH(Checkpoint, sound));
-PHX_COMPONENT(Exit, PHX_FIELD_HASH(Exit, target));
-PHX_COMPONENT(CameraFollow, PHX_FIELD(CameraFollow, offset_y));
-PHX_COMPONENT(Talk, PHX_FIELD_HASH(Talk, conversation), PHX_FIELD(Talk, auto_start));
+PHX_STOCK_BEHAVIOUR_COMPONENTS(PHX_COMPONENT)
 
 namespace {
-bool    g_start_set = false;               // set_start_override(): used once, by the next start()
+bool    g_start_set = false;
 int32_t g_start_x = 0, g_start_y = 0;
+NameHash g_start_map = 0;
 } // namespace
 
-void set_start_override(int32_t x, int32_t y) { g_start_set = true; g_start_x = x; g_start_y = y; }
+void set_start_override(int32_t x, int32_t y, NameHash map) {
+    g_start_set = true;
+    g_start_x = x;
+    g_start_y = y;
+    g_start_map = map;
+}
+NameHash start_override_map() { return g_start_set ? g_start_map : 0; }
+void clear_start_override() { g_start_set = false; }
 
 bool play_clip(ecs::World& w, ecs::Entity e, NameHash clip) {
     const SpriteRenderer* s = w.get<SpriteRenderer>(e);
@@ -50,11 +49,13 @@ void Behaviours::start(App& app, Level& level, ResourceCache& res, PhysicsWorld&
     w.each<PlatformerController, PrefabRef>([&](ecs::Entity e, PlatformerController&, PrefabRef& p) {
         if (p.spawn < first) { first = p.spawn; player_ = e; }
     });
+    const bool override = g_start_set && (!g_start_map || g_start_map == level.map_name());
     if (player_ != ecs::kInvalid) {
         Transform* t = w.get<Transform>(player_);
-        if (g_start_set) { t->pos = vec2{ s_from_int(g_start_x), s_from_int(g_start_y) }; g_start_set = false; }
+        if (override) t->pos = vec2{ s_from_int(g_start_x), s_from_int(g_start_y) };
         respawn_ = t->pos;
     }
+    if (override) clear_start_override();
     for (uint32_t i = 0; i < kMaxCounters; ++i) { counter_names_[i] = 0; counters_[i] = 0; }
     exit_ = 0; talk_ = 0; can_talk_ = false; hit_count_ = 0;
     camera_ = Camera2D{};

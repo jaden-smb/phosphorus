@@ -39,6 +39,11 @@ void hud_text(char (&out)[N], const char* label, int64_t value) {
     out[n++] = ' ';
     std::memcpy(out + n, num, digits + 1);
 }
+
+NameHash level_map(const TableView& table, int32_t row) {
+    const NameHash map = table.get_hash(row, "map"_hash);
+    return map ? map : NameHash("level"_hash);
+}
 } // namespace
 
 Status GameFlow::start(App& app, ResourceCache& res, const FlowOptions& opt) {
@@ -53,7 +58,22 @@ Status GameFlow::start(App& app, ResourceCache& res, const FlowOptions& opt) {
     for (uint32_t i = 0; i < kMaxTotals; ++i) { total_names_[i] = 0; total_vals_[i] = 0; }
     vars_.f = this;
     dlg_.load(app.render(), res, opt.dialogue);           // optional: a game may have no dialogue
-    enter(app, 0);
+    int32_t first = 0;
+    if (const NameHash map = start_override_map()) {
+        first = -1;
+        for (int32_t i = 0; i < int32_t(table_.count()); ++i) {
+            if (table_.get_hash(i, "kind"_hash) == "level"_hash && level_map(table_, i) == map) {
+                first = i;
+                break;
+            }
+        }
+        if (first < 0) {
+            PHX_LOG_WARN("flow: Play from here map %08x is not a level in this flow; starting normally", unsigned(map));
+            clear_start_override();
+            first = 0;
+        }
+    }
+    enter(app, first);
     return Status::Ok;
 }
 
@@ -102,9 +122,8 @@ void GameFlow::enter(App& app, int32_t row) {
         return;
     }
     if (table_.get_hash(row, "kind"_hash) != "level"_hash) return;
-    const NameHash map = table_.get_hash(row, "map"_hash);
     LevelOptions lo;
-    lo.map = map ? map : NameHash("level"_hash);
+    lo.map = level_map(table_, row);
     if (level_.load(app, *res_, &physics_, lo) != Status::Ok) {
         PHX_LOG_ERROR("flow: screen %d's map is not in the bundle", int(row));
         return;
@@ -185,7 +204,7 @@ void GameFlow::text_lines(App& app, const char* s, int y, bool centred) {
     }
 }
 
-void GameFlow::render(App& app) {
+void GameFlow::render_frame(App& app, const void* user, void (*overlay)(const void*, UI&, vec2)) {
     Renderer& r = app.render();
     const Camera2D cam = in_level_ ? beh_.camera() : Camera2D{};
     r.begin_frame(cam);
@@ -219,6 +238,7 @@ void GameFlow::render(App& app) {
                 ui_.text(at((w - UI::text_width(font_, "PRESS START")) / 2, h - 24), font_, "PRESS START", kDim);
         }
     }
+    if (overlay) overlay(user, ui_, cam.pos);
     if (dlg_.active()) dlg_.render(ui_, font_, w, h, cam.pos);
     ui_.end();
     r.end_frame();

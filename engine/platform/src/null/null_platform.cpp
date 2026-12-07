@@ -7,6 +7,7 @@
 #include "phx/platform/platform.h"
 #include "phx/platform/gfx_soft.h"
 #include "phx/platform/desktop.h"
+#include "../keyboard_bindings.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -43,9 +44,15 @@ uint64_t g_frames     = 0;
 uint32_t        g_buttons      = 0;
 const uint32_t* g_btn_script   = nullptr;
 uint32_t        g_btn_script_n = 0;
+phx::desktop_detail::KeyboardBindings g_key_bindings;
+uint8_t         g_held_keys[phx::desktop_detail::kKeyCount]{};
+uint32_t        g_key_buttons = 0;
 
 int null_init(const phx_platform_desc* desc) {
     g_vtime = 0; g_read_ticks = 0; g_frames = 0;
+    g_key_bindings.boot();
+    std::memset(g_held_keys, 0, sizeof(g_held_keys));
+    g_key_buttons = 0;
     int w = desc->width  > 0 ? desc->width  : 240;
     int h = desc->height > 0 ? desc->height : 160;
     g_gfx.fb.w = w; g_gfx.fb.h = h;
@@ -89,7 +96,7 @@ void null_poll_input(phx_input_raw* out) {
         if (i >= g_btn_script_n) i = g_btn_script_n - 1;   // hold last entry when exhausted
         btns = g_btn_script[i];
     }
-    out->buttons   = btns;
+    out->buttons   = btns | g_key_buttons;
     out->pointer_x = -1; out->pointer_y = -1;
 }
 
@@ -175,6 +182,15 @@ extern "C" void phx_null_set_button_script(const uint32_t* masks, uint32_t n) {
     g_btn_script = masks; g_btn_script_n = n;
 }
 
+// Script held physical keys without injecting tool events or pre-mapped gamepad buttons.
+extern "C" int phx_null_desktop_set_key(const char* name, int down) {
+    const auto key = name ? phx::desktop_detail::key_code(name) : 0;
+    if (!key) return 0;
+    g_held_keys[key] = down != 0;
+    g_key_buttons = g_key_bindings.buttons(g_held_keys);
+    return 1;
+}
+
 // --- desktop extension (phx/platform/desktop.h), SCRIPTED -------------------------------------
 // The headless stand-in for the SDL backend's event stream: a test pushes events with
 // phx_null_desktop_push() and sets the pointer with phx_null_desktop_set_mouse(); the tool under
@@ -202,6 +218,11 @@ extern "C" void phx_null_desktop_set_mouse(int x, int y, uint32_t buttons, uint1
 }
 
 extern "C" int phx_desktop_available(void) { return 0; }
+extern "C" int phx_desktop_load_key_bindings(const char* path) {
+    if (!g_key_bindings.load(path)) return 0;
+    g_key_buttons = g_key_bindings.buttons(g_held_keys);
+    return 1;
+}
 extern "C" int phx_desktop_poll(phx_desktop_event* out) {
     if (!out || g_dev_count == 0) return 0;
     *out = g_dev[g_dev_head];

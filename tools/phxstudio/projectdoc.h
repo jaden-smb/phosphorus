@@ -31,6 +31,7 @@
 #include "../phxtmap/editor.h"     // TmapDoc (the template level)
 #include "ascii_font.h"            // tools/common: the template's font sheet
 #include "../common/author_save.h"
+#include "collision_layers.h"
 
 #include <cstdio>
 #include <string>
@@ -141,6 +142,7 @@ public:
     std::string name, description, id, build = "generic";
     std::vector<std::string> source{ "src" }, assets{ "assets" }, bundles;
     std::vector<ProjectLaunch> launches;
+    CollisionLayers collision_layers{};
 
     std::string file() const { return dir + "/" + kFile; }
     static bool is_project_dir(const std::string& d) {
@@ -218,6 +220,15 @@ public:
                     return fail("source roots must stay inside the project");
             }
         }
+        if (const auto* names = root.find("collision_layers")) {
+            if (!names->is_arr() || names->arr.size() > out.collision_layers.size())
+                return fail("collision_layers must be an array of at most 16 strings");
+            for (size_t bit = 0; bit < names->arr.size(); ++bit) {
+                if (names->arr[bit].type != phxtool::JsonValue::Str)
+                    return fail("collision_layers entries must be strings");
+                out.collision_layers[bit] = names->arr[bit].str;
+            }
+        }
         if (const phxtool::JsonValue* ls = root.find("launches"); ls && ls->is_arr())
             for (const phxtool::JsonValue& l : ls->arr) {
                 ProjectLaunch pl;
@@ -246,6 +257,10 @@ public:
         j += "  \"id\": " + q(id) + ",\n  \"build\": " + q(build) + ",\n";
         if (!description.empty()) j += "  \"description\": " + q(description) + ",\n";
         j += "  \"source\": " + list(source) + ",\n  \"assets\": " + list(assets) + ",\n  \"bundles\": " + list(bundles) + ",\n";
+        size_t named = collision_layers.size();
+        while (named && collision_layers[named - 1].empty()) --named;
+        if (named) j += "  \"collision_layers\": " +
+            list(std::vector<std::string>(collision_layers.begin(), collision_layers.begin() + named)) + ",\n";
         j += "  \"launches\": [";
         for (size_t i = 0; i < launches.size(); ++i) {
             const ProjectLaunch& l = launches[i];
@@ -314,7 +329,7 @@ public:
             ProjectLaunch{ "Play", "play", mk + "-s play PROJECT=\"$PHX_PROJECT\"",
                            "Build the game, bake its assets and run it in a window", { "sdl2-config" }, true },
             ProjectLaunch{ "Build", "build", mk + "game PROJECT=\"$PHX_PROJECT\"",
-                           "Compile declared source roots against the engine into build/<id>", { "sdl2-config" }, false },
+                           "Compile the game; Studio measures all three target budgets after a successful build", { "sdl2-config" }, false },
             ProjectLaunch{ "Bake assets", "build", mk + "game-assets PROJECT=\"$PHX_PROJECT\"",
                            "Bake assets/ into build/<name>.phxp (sprites, maps, sounds, tables, images)", {}, false },
             ProjectLaunch{ "GBA ROM", "console", mk + "-s play-gba PROJECT=\"$PHX_PROJECT\"",
@@ -330,13 +345,13 @@ public:
             ProjectLaunch{ "Export for PSP", "console", mk + "-s game-export PROJECT=\"$PHX_PROJECT\" EXPORT=psp",
                            "PSP/GAME/<NAME>/EBOOT.PBP -> dist/<name>-psp/ and a .zip", { "psp-g++" }, false },
             ProjectLaunch{ "Measure budgets", "test", mk + "-s project-budget PROJECT=\"$PHX_PROJECT\"",
-                           "Run the game headlessly as PC, GBA and PSP: memory, entities, sprites -> the Budget view",
+                           "Run the game headlessly as PC, GBA and PSP: arena use, component stores, entities and sprites",
                            {}, false },
             ProjectLaunch{ "Profile", "test", "export PHX_TRACE=build/trace.csv; " + mk + "-s play PROJECT=\"$PHX_PROJECT\"",
                            "Play, recording every frame's timings to build/trace.csv -> the Budget view's Profiler",
                            { "sdl2-config" }, true },
             ProjectLaunch{ "Debug", "test", mk + "-s game-debug PROJECT=\"$PHX_PROJECT\"",
-                           "Play under gdb: a crash prints every thread's backtrace (file:line links) in the log",
+                           "Play under gdb: a crash fails the launch and prints backtraces with source links",
                            { "sdl2-config", "gdb" }, true },
         };
     }
@@ -383,7 +398,7 @@ inline const char* main_cpp() {
 //   assets/prefabs.json  what each spawn type is: sprite, collider, and its components: the
 //                        engine's stock behaviours (PlatformerController, Patrol, Pickup, Hazard,
 //                        Checkpoint, Exit, CameraFollow) tuned by columns, or your own
-// This file just runs the flow. Add your own rules in on_fixed_update, around flow.update():
+// Add rules around flow.update() in on_fixed_update, and extra HUD drawing in the render callback.
 // flow.behaviours() has this step's contacts, flow.total("coins"_hash) the tallies.
 #include "phx/runtime/main.h"
 #include "phx/runtime/flow.h"
@@ -417,7 +432,14 @@ struct @TYPE@ final : Game {
     }
 
     void on_fixed_update(App& app, scalar dt) override { flow.update(app, dt); }
-    void on_render(App& app, scalar) override { flow.render(app); }
+    void on_render(App& app, scalar) override {
+        flow.render(app, [&](UI& ui, vec2 origin) {
+            if (!flow.in_level()) return;
+            const char* hint = flow.paused() ? "START: RESUME" : "START: PAUSE";
+            const int x = app.config().width - 4 - UI::text_width(flow.font(), hint);
+            ui.text(origin + vec2{s_from_int(x), s_from_int(16)}, flow.font(), hint);
+        });
+    }
 };
 
 } // namespace
@@ -584,7 +606,7 @@ inline std::string flow_json(const std::string& name) {
            "  \"fields\":[{\"name\":\"name\",\"type\":\"str16\"}, {\"name\":\"kind\",\"type\":\"str16\"},"
            " {\"name\":\"map\",\"type\":\"str16\"}, {\"name\":\"text\",\"type\":\"str64\"}, {\"name\":\"next\",\"type\":\"str16\"},"
            " {\"name\":\"lives\",\"type\":\"u8\"}, {\"name\":\"counter\",\"type\":\"str16\"}, {\"name\":\"label\",\"type\":\"str16\"},"
-           " {\"name\":\"music\",\"type\":\"str16\"}],\n"
+           " {\"name\":\"music\",\"type\":\"str16\"}, {\"name\":\"dialogue\",\"type\":\"str16\"}],\n"
            "  \"records\":[\n"
            "    {\"name\":\"title\", \"kind\":\"title\", \"text\":" + project_json_quote(title + "|a Phosphorus game") + ", \"music\":\"theme\"},\n"
            "    {\"name\":\"level1\", \"kind\":\"level\", \"map\":\"level\", \"text\":\"LEVEL 1\", \"lives\":3,"
@@ -752,6 +774,7 @@ inline bool create_project(const std::string& dir, const std::string& name, std:
     p.id = slug;
     p.description = "A Phosphorus game";
     p.bundles = { "build/" + slug + ".phxp" };
+    p.collision_layers = {"Player", "Coin", "Slime", "Door", "Sign"};
     p.launches = ProjectDoc::standard_launches();
     if (!p.save(&e)) return fail(e);
     const std::string readme =

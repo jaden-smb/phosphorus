@@ -7,11 +7,33 @@ All notable changes to Phosphorus are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Studio's Explorer can import, rename, and delete author assets. Rename and Delete list
+  references found in saved project data before making any change.
+- Studio checks saved asset references before Play and Export. The Problems view opens
+  the affected files, and errors block Export without blocking Play.
+- Studio's File menu includes New Font, Sound Effect, Song, and Dialogue. The Run console
+  shows a summary by default, with a **raw** toggle for full output.
+
 ### Fixed
+
+- Studio's Run > Debug reports crashes as **FAIL** and links backtrace frames to source.
+
+- Studio's **Play from here** starts in the open map's level, even when it comes later in the flow.
+
+- Studio shows ordinary float values in decimal and labels unnamed collision bits with their masks.
 
 - Studio's map editor lists custom prefab types in the “place” dropdown for projects outside the engine checkout.
 
+- Collision flags now follow a tileset PNG across maps that share it.
+
 - Ticking a prefab component in Studio preserves defaults on other prefabs and keeps existing values when re-ticked.
+
+- Studio lets you edit and reset reflected component fields in the prefab and map inspectors. Spawn
+  overrides no longer require typing property names, and hash fields can explicitly override a default with none.
+
+- Studio lists stock behaviours and their defaults before the first Build.
 
 - Project titles containing quotes or backslashes now generate buildable games and keep their original title.
 
@@ -48,9 +70,16 @@ All notable changes to Phosphorus are documented here. The format follows
 
 - The GBA game profile defaults to 128 entity slots instead of 256, leaving room for game-defined components in the 160 KB arena.
 
+- Flow tables offer pick-lists for screen kind, map, next screen, music, and dialogue.
+
 - Renamed the engine to **Phosphorus Engine** and the editor to **Phosphorus Studio**.
   CMake SDK packages and release archives now use `phosphorus`; `phx` APIs, commands,
   filenames, and asset formats remain unchanged.
+
+- Studio's New Project dialog defaults to a folder outside the checkout and lets you browse
+  for a different parent folder.
+
+- The Sprite editor can resize a prefab's centered collider visually.
 
 - **Phosphorus Studio's text is now a real typeface, not pixel art.** Every label, menu, editor line
   and log line is JetBrains Mono (SIL OFL 1.1), anti-aliased and drawn at window resolution, so it
@@ -69,7 +98,15 @@ All notable changes to Phosphorus are documented here. The format follows
   - `phxstudio --shot` now writes every window pixel (1280x720 at the default scale) instead of the
     640x360 canvas.
 
+- Studio lets projects name collision bits and choose them in prefab and spawn fields.
+
 ### Added
+- `GameFlow` can draw a project-owned HUD inside its render frame and share its loaded font.
+
+- Studio refreshes PC, GBA and PSP budgets after Build, shows ECS store costs, and warns above 80% arena use.
+
+- Desktop games can load custom keyboard bindings at boot with `PHX_KEY_BINDINGS`.
+
 - **Debugger, profiler and settings.**
   - **In-game developer tools** (`phx/runtime/devtools.h`) gain:
     - **F2**: every collider, plus the level's collision tiles.

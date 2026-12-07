@@ -18,7 +18,10 @@ namespace phx {
 // for `target` (its name and ceilings) to `path`.
 // `host_only` bytes of the arena exist only off the target (the GBA PPU model's compose buffer,
 // which is VRAM on the console): they are left out of both the arena's use and its capacity.
-bool write_budget_report(App& app, const TargetProfile& target, const char* path, uint32_t host_only = 0);
+// Store samples come from the ECS allocation observer. If the last attempt failed, call before
+// the fatal allocator exits: the writer samples the live arena, including the partial store.
+bool write_budget_report(App& app, const TargetProfile& target, const char* path, uint32_t host_only = 0,
+                         Span<const ecs::StoreAllocation> stores = {});
 
 } // namespace phx
 #endif // PHX_RUNTIME_BUDGET_H

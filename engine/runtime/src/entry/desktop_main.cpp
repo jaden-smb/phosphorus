@@ -4,8 +4,8 @@
 //
 // Desktop extras, none of which a console build has:
 //   * debug builds: F1 overlay + inspector, F5 pause, F6 step (phx/runtime/devtools.h);
-//   * PHX_PLAY_FROM="x,y": start the player there instead of at its spawn (the map editor's
-//     "Play from here"; phx/runtime/behaviours.h: set_start_override);
+//   * PHX_PLAY_FROM="x,y": start the player there instead of at its spawn. With
+//     PHX_PLAY_FROM_MAP set to the tilemap asset name, GameFlow starts in that level.
 //   * PHX_DUMP_COMPONENTS=file: write the game's reflected components as JSON (for Phosphorus
 //     Studio; `make game` does it after linking) and exit without booting a window;
 //   * an exported game (`make game-export`: the executable next to build/<name>.phxp) runs from its
@@ -28,7 +28,9 @@ int main() {
     }
     if (const char* at = std::getenv("PHX_PLAY_FROM"); at && *at) {
         int x = 0, y = 0;
-        if (std::sscanf(at, "%d,%d", &x, &y) == 2) phx::set_start_override(x, y);
+        const char* map = std::getenv("PHX_PLAY_FROM_MAP");
+        if (std::sscanf(at, "%d,%d", &x, &y) == 2)
+            phx::set_start_override(x, y, map && *map ? phx::fnv1a(map) : 0);
     }
     phx_desktop_use_exe_dir("build");                         // a shipped game: find its bundle
     phx::Game& game = phx::game_instance();

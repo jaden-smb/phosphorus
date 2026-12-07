@@ -331,6 +331,29 @@ Supported surfaces:
 GBA constraints baked in: glyphs are 8×8 tiles drawn as BG/OBJ; the UI batches into the
 same ≤128 OBJ budget and warns (via `RenderStats`) if a HUD-heavy frame would overflow.
 
+### Project HUDs with `GameFlow`
+
+Use `flow.render(app, overlay)` in `on_render`. The callback receives the active `UI` and the
+world position of the viewport's top-left corner (`vec2 origin`, zero on non-level screens).
+The flow still draws the world, stock HUD and dialogue, and closes the frame. The callback runs
+after stock UI submission and before dialogue; overlapping sprites follow the renderer's usual
+layer, z and texture ordering. Don't begin or end the UI or renderer frame in the callback.
+`flow.font()` exposes the loaded bitmap font; if the font is missing, `ui.text()` draws nothing.
+
+Ember Trial's four-point health HUD, using the game's own `rules.player_hp()`:
+
+```cpp
+flow.render(app, [&](UI& ui, vec2 origin) {
+    if (!flow.in_level()) return;
+    const int hp = clamp<int>(rules.player_hp(app, flow), 0, 4);
+    char label[] = "HP ****";
+    label[3 + hp] = '\0';
+    ui.text(origin + vec2{s_from_int(4), s_from_int(16)}, flow.font(), label, rgba(255, 214, 110));
+    ui.bar({origin + vec2{s_from_int(4), s_from_int(26)}, {s_from_int(40), s_from_int(3)}},
+           s_from_q16(hp * 16384), rgba(230, 80, 80), rgba(60, 40, 40));
+});
+```
+
 ---
 
 ## 7. How they compose (the example's per-frame flow)

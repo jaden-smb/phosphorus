@@ -102,10 +102,15 @@ pointer.
   backdrops and may carry `parallaxx`/`parallaxy`. Names and factors survive load → save.
 - Spawn objects keep their `name`, `type` (baked to the type hash the game switches on), `x`, `y`,
   `width` and `height`.
-- **Collision flags** live on the tileset as per-tile boolean `properties` (`solid`, `oneway`,
-  `hazard`). Tiled's per-tile `class` strings of the same names import too. The bake turns them
-  into the per-tile collision table (`TileGrid.flags`). A map *without* flags falls back to
-  "every non-empty tile on the gameplay layer is solid", which the overlay shows.
+- **Collision flags** are shared across maps that use the same PNG. Changing flags and saving
+  writes a `<tileset>.png.phxflags` companion file. Keep it next to the PNG and include it in
+  version control. Another map using that image and tile size picks up changes without a resave.
+  A PNG found only by the editor's filename search must be selected in the Map tab to link it.
+- Shared flags take precedence over the map's copy. The saved `.tmj` mirrors them in Tiled's
+  `solid`, `oneway` and `hazard` tile properties; editing those properties in Tiled only affects
+  Phosphorus when there is no shared file. Legacy maps without a shared file read embedded class
+  strings and properties as before. With neither set of flags, non-empty tiles on the last layer
+  are solid. Clearing the last shared flag instead makes all the tiles decorative.
 - The tileset's `image`, `columns`, `tilecount` and image size are written when known, so Tiled can
   open the map with its art. The **tileset name** (= the PNG's file stem) is what the bake uses to
   find the texture.

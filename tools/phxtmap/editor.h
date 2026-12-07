@@ -9,7 +9,6 @@
 #define PHX_TOOLS_PHXTMAP_EDITOR_H
 
 #include "tiled.h"   // tools/phxpack — the one Tiled importer (+ kTileFlag* via bundle.h)
-#include "json.h"    // tools/phxpack — for the tileset "image" the importer does not keep
 
 #include "../common/author_save.h"
 
@@ -37,6 +36,7 @@ public:
     std::string tileset_image;
     int tileset_cols = 0, tileset_count = 0;     // known once the GUI decoded the image (for Tiled)
     int tileset_img_w = 0, tileset_img_h = 0;
+    int first_gid = 1;
 
     // A blank single-layer document.
     static TmapDoc blank(int w, int h, int tw, int th, const std::string& ts) {
@@ -48,30 +48,30 @@ public:
         return d;
     }
 
-    // Load from `.tmj` text via the real importer (whatever it accepts, the bake accepts).
-    // On failure `err` (when given) receives the importer's "line L, col C: reason" message.
+    // Load the inline Tiled author data; the host can then resolve the shared flags beside
+    // the PNG and authorize secondary file access before calling sync_tileset_collision.
     static bool load(const std::string& tmj_text, TmapDoc& out, std::string* err = nullptr) {
         TiledMap tm;
         if (!tiled_load(tmj_text, tm, err)) return false;
+        out = TmapDoc{};
         out.width = tm.width; out.height = tm.height;
         out.tile_w = tm.tile_w; out.tile_h = tm.tile_h;
-        out.tileset = tm.tileset.empty() ? "tiles" : tm.tileset;
-        out.layers = tm.layers;
-        out.layer_names = tm.layer_names;
-        out.layer_parallax = tm.layer_parallax;
-        out.tile_flags = tm.tile_flags;
-        out.spawns = tm.spawns;
-        out.tileset_image.clear();
-        JsonValue root;
-        if (JsonParser::parse(tmj_text, root, nullptr))
-            if (const JsonValue* ts = root.find("tilesets"); ts && ts->is_arr() && !ts->arr.empty()) {
-                out.tileset_image = ts->arr[0].str_at("image");
-                out.tileset_cols = ts->arr[0].int_at("columns", 0);
-                out.tileset_count = ts->arr[0].int_at("tilecount", 0);
-                out.tileset_img_w = ts->arr[0].int_at("imagewidth", 0);
-                out.tileset_img_h = ts->arr[0].int_at("imageheight", 0);
-            }
-        out.undo_.clear(); out.redo_.clear();
+        out.tileset = tm.tileset.empty() ? "tiles" : std::move(tm.tileset);
+        out.layers = std::move(tm.layers);
+        out.layer_names = std::move(tm.layer_names);
+        out.layer_parallax = std::move(tm.layer_parallax);
+        out.tile_flags = std::move(tm.tile_flags);
+        out.inline_flags_ = out.saved_flags_ = out.tile_flags;
+        out.spawns = std::move(tm.spawns);
+        out.tileset_image = std::move(tm.tileset_image);
+        out.tileset_cols = tm.tileset_cols;
+        out.tileset_count = tm.tileset_count;
+        out.tileset_img_w = tm.tileset_img_w;
+        out.tileset_img_h = tm.tileset_img_h;
+        out.first_gid = tm.first_gid;
+        out.atlas_tile_w_ = tm.tileset_tile_w;
+        out.atlas_tile_h_ = tm.tileset_tile_h;
+        out.multiple_tilesets_ = tm.multiple_tilesets;
         return true;
     }
 
@@ -167,9 +167,18 @@ public:
         return gid < tile_flags.size() ? tile_flags[gid] : uint8_t(0);
     }
     void set_tile_flag(uint16_t gid, uint8_t flags) {
-        if (gid == 0) return;                                    // GID 0 is empty air
+        if (gid == 0 || gid < first_gid) return;
+        if (tile_flag(gid) == flags) {
+            if (tile_flags.empty() && !collision_path_.empty()) {
+                tile_flags.push_back(0);
+                dirty = true;
+            }
+            return;
+        }
         if (tile_flags.size() <= gid) tile_flags.resize(size_t(gid) + 1, 0);
         tile_flags[gid] = flags;
+        const size_t min_size = collision_path_.empty() ? 0 : 1;
+        while (tile_flags.size() > min_size && !tile_flags.back()) tile_flags.pop_back();
         dirty = true;
     }
     // One-key authoring: none -> solid -> oneway -> hazard -> none.
@@ -181,9 +190,42 @@ public:
         else if (f & phx::kTileFlagOneWay)  next = phx::kTileFlagHazard;
         set_tile_flag(gid, next);
     }
-    bool has_tile_flags() const {
-        for (uint8_t f : tile_flags) if (f) return true;
-        return false;
+    bool has_tile_flags() const { return !tile_flags.empty(); }
+    bool collision_edited() const { return tile_flags != saved_flags_; }
+    bool saves_shared_collision() const { return !collision_path_.empty() && collision_edited(); }
+
+    // The host checks sidecar access before calling. `linked` allows creating a new sidecar;
+    // existing tables are always read. Never lay pending edits over someone else's changes.
+    bool sync_tileset_collision(const std::string& sidecar, std::string* err = nullptr, bool linked = true) {
+        std::vector<uint8_t> local;
+        if (!tiled_read_collision(sidecar, {tile_w, tile_h, first_gid, atlas_tile_w_,
+                                           atlas_tile_h_, multiple_tilesets_}, local, err)) return false;
+        const bool shared = !local.empty();
+        if (local.size() > 1 && first_gid > 1) local.insert(local.begin(), size_t(first_gid - 1), 0);
+        const std::vector<uint8_t>& incoming = shared ? local : inline_flags_;
+        const std::string absent;
+        const std::string& target = shared || linked ? sidecar : absent;
+        if (target == collision_path_ && shared == collision_shared_ && incoming == saved_flags_) return true;
+        const bool edited = collision_edited();
+        if (edited && incoming != tile_flags && (shared || collision_shared_)) {
+            if (err) *err = sidecar + ": shared collision flags changed; reload the map before saving";
+            return false;
+        }
+        collision_path_ = target;
+        collision_shared_ = shared;
+        saved_flags_ = incoming;
+        if (!edited || shared) replace_collision_history(incoming);
+        return true;
+    }
+
+    // Selecting a different existing atlas must not carry over the old atlas's local flags.
+    void reset_tileset_collision() {
+        collision_path_.clear();
+        collision_shared_ = false;
+        inline_flags_.clear();
+        saved_flags_.clear();
+        atlas_tile_w_ = atlas_tile_h_ = 0;
+        replace_collision_history(saved_flags_);
     }
 
     void add_layer(const std::string& name) {
@@ -421,10 +463,10 @@ public:
                         ", \"height\":" + std::to_string(height) +
                         ", \"tilewidth\":" + std::to_string(tile_w) +
                         ", \"tileheight\":" + std::to_string(tile_h) + ",";
-        j += "\"tilesets\":[{\"firstgid\":1,\"name\":\"" + tileset + "\"";
+        j += "\"tilesets\":[{\"firstgid\":" + std::to_string(first_gid) + ",\"name\":" + json_quote(tileset);
         if (!tileset_image.empty()) {
             // Enough of Tiled's tileset schema for Tiled itself to open the map with its art.
-            j += ",\"image\":\"" + tileset_image + "\",\"tilewidth\":" + std::to_string(tile_w) +
+            j += ",\"image\":" + json_quote(tileset_image) + ",\"tilewidth\":" + std::to_string(tile_w) +
                  ",\"tileheight\":" + std::to_string(tile_h);
             if (tileset_cols > 0)  j += ",\"columns\":" + std::to_string(tileset_cols);
             if (tileset_count > 0) j += ",\"tilecount\":" + std::to_string(tileset_count);
@@ -436,12 +478,12 @@ public:
             // may carry several flags); id is 0-based, GID = firstgid + id.
             j += ",\"tiles\":[";
             bool first = true;
-            for (size_t gid = 1; gid < tile_flags.size(); ++gid) {
+            for (size_t gid = size_t(std::max(1, first_gid)); gid < tile_flags.size(); ++gid) {
                 const uint8_t f = tile_flags[gid];
                 if (!f) continue;
                 if (!first) j += ",";
                 first = false;
-                j += "{\"id\":" + std::to_string(gid - 1) + ",\"properties\":[";
+                j += "{\"id\":" + std::to_string(gid - size_t(first_gid)) + ",\"properties\":[";
                 bool fp = true;
                 auto prop = [&](const char* name) {
                     if (!fp) j += ",";
@@ -497,7 +539,31 @@ public:
     }
 
     bool save_file(const std::string& path, std::string* err = nullptr) {
+        if (!sync_tileset_collision(collision_path_, err)) return false;
+        const bool save_collision = saves_shared_collision();
+        if (save_collision) {
+            if (multiple_tilesets_ || first_gid < 1 || first_gid > 0xFFFF ||
+                (atlas_tile_w_ && atlas_tile_w_ != tile_w) || (atlas_tile_h_ && atlas_tile_h_ != tile_h) ||
+                (tileset_count > 0 && tile_flags.size() > size_t(first_gid) + size_t(tileset_count))) {
+                if (err) *err = collision_path_ + ": collision flags do not fit the tileset's tile grid";
+                return false;
+            }
+        }
         if (!save_author_text(path, save_tmj(), err)) return false;
+        if (save_collision) {
+            std::string text = "{\"tilewidth\":" + std::to_string(tile_w) +
+                               ",\"tileheight\":" + std::to_string(tile_h) + ",\"flags\":[";
+            for (size_t gid = size_t(first_gid); gid < tile_flags.size(); ++gid) {
+                if (gid != size_t(first_gid)) text += ',';
+                text += std::to_string(tile_flags[gid]);
+            }
+            text += "]}\n";
+            if (!save_author_text(collision_path_, text, err)) return false;
+            collision_shared_ = true;
+            if (tile_flags.empty()) tile_flags.push_back(0);
+        }
+        inline_flags_ = tile_flags.size() > 1 ? tile_flags : std::vector<uint8_t>{};
+        saved_flags_ = tile_flags;
         dirty = false;
         return true;
     }
@@ -506,6 +572,10 @@ public:
 
 private:
     static constexpr size_t kMaxUndo = 64;
+    std::string collision_path_;
+    std::vector<uint8_t> inline_flags_, saved_flags_;
+    int atlas_tile_w_ = 0, atlas_tile_h_ = 0;
+    bool multiple_tilesets_ = false, collision_shared_ = false;
 
     // Everything an edit gesture can touch (incl. the map size: resize is undoable).
     struct Snapshot {
@@ -521,9 +591,16 @@ private:
         width = s.width; height = s.height;
         layers = s.layers; layer_names = s.layer_names; layer_parallax = s.layer_parallax;
         tile_flags = s.tile_flags; spawns = s.spawns;
+        if (collision_shared_ && tile_flags.empty()) tile_flags.push_back(0);
     }
 
     std::vector<Snapshot> undo_, redo_;
+
+    void replace_collision_history(const std::vector<uint8_t>& flags) {
+        tile_flags = flags;
+        for (Snapshot& s : undo_) s.tile_flags = flags;
+        for (Snapshot& s : redo_) s.tile_flags = flags;
+    }
 
     // Compact decimal for parallax factors (avoids "0.500000"); JSON has no notion of
     // precision, and tiled_load reads any decimal form back.

@@ -45,6 +45,8 @@
 #include "budget.h"       // the Budget view's model
 #include "settings.h"     // File > Settings (the Studio's own)
 #include "prefab_types.h"
+#include "asset_files.h"
+#include "new_project.h"
 
 #include <algorithm>
 #include <cmath>
@@ -52,6 +54,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <deque>
 #include <functional>
 #include <map>
 #include <memory>
@@ -237,12 +240,11 @@ void audio_fill(void* user, int16_t* out, int frames) {
     g->mixer->mix(out, uint32_t(frames));
 }
 
-enum class Tab : uint8_t { Overview, Assets, Editor, Run, Budget, Count };
-const char* const kTabNames[] = { "Overview", "Assets", "Editor", "Run", "Budget" };
+enum class Tab : uint8_t { Overview, Assets, Editor, Run, Budget, Problems, Count };
+const char* const kTabNames[] = { "Overview", "Assets", "Editor", "Run", "Budget", "Problems" };
 
-// A console display line (a LogLine wrapped to the panel width). `diag` >= 0 indexes the parsed
-// compiler diagnostic it came from (clicking the line opens the file there).
-struct ConLine { std::string text; Tone tone; int diag = -1; };
+// A wrapped console row. Rows from the same diagnostic or frame share a source link.
+struct ConLine { std::string text; Tone tone; size_t link; };
 
 struct StudioGame;
 
@@ -257,6 +259,7 @@ struct StudioHost final : Host {
     std::vector<std::pair<std::string, std::string>> api_dirs() override;
     std::string project_name() const override;
     std::string default_new_folder(bool code) const override;
+    const CollisionLayers& collision_layers() const override;
     uint64_t ticks() const override;
     void toast(const std::string& msg, Toast t) override;
     void modal(const std::string& title, int w, int h, std::function<bool(twk::Gui&, twk::Rect)> body) override;
@@ -267,7 +270,8 @@ struct StudioHost final : Host {
     std::vector<std::string> prefab_types() override;
     std::vector<std::string> files_with(const std::vector<std::string>& exts) override;
     bool run_make(const std::string& target) override;
-    bool play_from(int x, int y) override;
+    bool play_from(const std::string& map, int x, int y) override;
+    bool document_open(const std::string& path_abs) const override;
     void file_saved(const std::string& path_abs) override;
     std::vector<Diag> diagnostics_for(const std::string& path_abs) override;
     bool play_pcm(const std::vector<int16_t>& pcm, uint32_t rate, bool loop) override;
@@ -331,6 +335,11 @@ struct StudioGame final : Game {
     struct ToastMsg { std::string text; Toast tone; uint64_t until; };
     std::vector<ToastMsg> toasts;
     std::vector<Diag> diags;                          // compiler diagnostics of the current build
+    std::deque<Diag> con_links;                        // source links live as long as their console rows
+    size_t con_link_base = 0;                         // index of the first retained link
+    std::vector<AssetProblem> problems;
+    int problem_errors = 0, problem_scroll = 0;
+    bool problems_stale = true;
     std::vector<std::string> prefab_cache;
     bool prefab_dirty = true;
     std::string title_shown;
@@ -407,8 +416,10 @@ struct StudioGame final : Game {
     LogRing log{ 6000 };
     uint64_t log_consumed = 0;
     std::vector<ConLine> con;
+    std::vector<size_t> con_summary;                   // indices into con, not a second log
     int con_scroll = 0;
     bool con_follow = true;
+    bool con_raw = false;
     int last_launch = -1;
 
     // ---------------------------------------------------------------------------------------
@@ -498,7 +509,7 @@ struct StudioGame final : Game {
     std::vector<Tab> visible_tabs() const {
         if (engine_dev) return { Tab::Overview, Tab::Assets, Tab::Editor, Tab::Run };
         if (!has_project) return {};
-        return { Tab::Editor, Tab::Assets, Tab::Run, Tab::Budget };   // the engine's module graph is not a project's business
+        return { Tab::Editor, Tab::Assets, Tab::Run, Tab::Budget, Tab::Problems };
     }
     bool tab_visible(Tab t) const {
         for (Tab v : visible_tabs()) if (v == t) return true;
@@ -566,6 +577,7 @@ struct StudioGame final : Game {
         if (has_project && script.empty() && shot_path.empty()) ws.save_session();
         ws.close_all(host);
         clear_asset_caches();
+        reset_budgets();
         project = p;
         has_project = true;
         policy.project_dir = p.dir;
@@ -573,6 +585,7 @@ struct StudioGame final : Game {
         rebuild_launches();
         last_launch = -1;
         diags.clear();
+        problems_stale = true;
         names = NameBook{};
         scan_names_in(p.dir, p.bundle_paths(), names);
         refresh_bundles();
@@ -600,7 +613,9 @@ struct StudioGame final : Game {
         for (const ProjectLaunch& pl : pls) {
             Launch l;
             l.label = pl.label;
-            l.group = pl.group == "build" ? Group::Build : pl.group == "test" ? Group::Test
+            const auto label = lower(l.label);
+            l.exports_project = pl.group == "export" || label == "export" || label.compare(0, 7, "export ") == 0;
+            l.group = pl.group == "build" || pl.group == "export" ? Group::Build : pl.group == "test" ? Group::Test
                     : pl.group == "console" ? Group::Cross : pl.group == "tool" ? Group::Edit : Group::Play;
             l.command = launch_shell_command(pl, canon_path(root), p.dir);
             l.blurb = pl.blurb.empty() ? pl.command : pl.blurb;
@@ -615,6 +630,7 @@ struct StudioGame final : Game {
         if (script.empty() && shot_path.empty()) ws.save_session();
         ws.close_all(host);
         clear_asset_caches();
+        reset_budgets();
         has_project = false;
         policy.project_dir.clear();
         project = ProjectDoc{};
@@ -623,6 +639,8 @@ struct StudioGame final : Game {
         launch_missing.clear();
         bundle_paths.clear();
         diags.clear();
+        problems.clear();
+        problems_stale = true;
     }
     // Run `then` once the open documents are saved or discarded (or right away when none is dirty).
     void with_saved_docs(const std::string& what, std::function<void()> then) {
@@ -828,7 +846,7 @@ struct StudioGame final : Game {
         st->bundles = join_list(project.bundles);
         push_modal("Settings", 500, 300, [this, st](twk::Gui& g, twk::Rect body) {
             std::vector<std::string> tabs = { "Studio" };
-            if (has_project) tabs.push_back("Project");
+            if (has_project) { tabs.push_back("Project"); tabs.push_back("Collision"); }
             const int t = g.tabs(twk::Rect{ body.x, body.y, body.w, 14 }, tabs, std::min(st->tab, int(tabs.size()) - 1));
             if (t >= 0) st->tab = t;
             int y = body.y + 20;
@@ -859,6 +877,17 @@ struct StudioGame final : Game {
                 path_field("PSPDEV", "PSPDEV", st->s.pspdev, "pspsdk's folder: its bin/ goes on PATH (psp-g++)");
                 path_field("mGBA", "MGBA", st->s.mgba, "The mGBA executable (GBA ROM launches open it)");
                 path_field("PPSSPP", "PPSSPP", st->s.ppsspp, "The PPSSPP executable (PSP EBOOT launches open it)");
+            } else if (st->tab == 2) {
+                g.text(body.x, y, "Names label the 16 layer and mask bits. Renaming never changes a bit value.", pal::dim,
+                       twk::kSubText, body.w);
+                y += 16;
+                for (size_t bit = 0; bit < st->p.collision_layers.size(); ++bit) {
+                    const int x = body.x + int(bit / 8) * (body.w / 2);
+                    const int yy = y + int(bit % 8) * 19;
+                    g.text(x, yy + 3, fmt("Bit %zu", bit), pal::dim);
+                    g.text_field(g.id("collision-name", int(bit)), {x + 46, yy, body.w / 2 - 54, 13},
+                                 st->p.collision_layers[bit], "(unnamed)");
+                }
             } else {
                 ProjectDoc& p = st->p;
                 label("name", "Display name; the stable build id and bundle path stay unchanged");
@@ -945,6 +974,7 @@ struct StudioGame final : Game {
                     ProjectDoc validated;
                     if (!ProjectDoc::parse(p.to_json(), p.dir, validated, &err)) { st->err = err; return true; }
                     p = validated;
+                    if (host.access(p.file()) != Access::Write) { st->err = "Project settings are not writable"; return true; }
                     if (!p.save(&err)) { st->err = err; return true; }
                     project = p;
                 }
@@ -962,36 +992,124 @@ struct StudioGame final : Game {
         });
     }
 
-    void new_project_dialog() {
-        struct St { std::string name = "My Game", where = "examples"; std::string err; bool first = true; };
+    void project_folder_dialog(const pfs::path& from, const std::string& fallback,
+                               std::function<void(const std::string&)> choose) {
+        struct St { ProjectFolderPicker picker; int selected = -1, scroll = 0; };
         auto st = std::make_shared<St>();
-        push_modal("New project", 380, 130, [this, st](twk::Gui& g, twk::Rect body) {
+        if (!st->picker.start(from) && !st->picker.start(fallback)) st->picker.start(root);
+        push_modal("Choose project parent folder", 444, 234, [st, choose = std::move(choose)](twk::Gui& g, twk::Rect body) {
+            if (g.key(PHX_KEY_ESCAPE)) return false;
+            auto& picker = st->picker;
+            const auto& folders = picker.children();
+            const int count = int(folders.size()), row_h = 12, by = body.bottom() - 14;
+            twk::Btn up_btn; up_btn.enabled = picker.can_go_up();
+            bool up = g.button({body.x, body.y, 34, 14}, "Up", up_btn);
+            g.text(body.x + 40, body.y + 3, picker.folder(), pal::text, twk::kSubText, body.w - 40);
+
+            const int visible = std::max(1, (by - body.y - 45) / row_h);
+            twk::Rect list{body.x, body.y + 18, body.w, visible * row_h};
+            const auto scrollbar = twk::cut_right(list, 5);
+            g.rect(list, pal::bar, twk::kSubWidget);
+            if (count) {
+                int next = st->selected;
+                if (g.key(PHX_KEY_UP)) next = std::max(0, next - 1);
+                if (g.key(PHX_KEY_DOWN)) next = std::min(count - 1, next + 1);
+                if (g.key(PHX_KEY_PAGE_UP)) next = std::max(0, next - visible);
+                if (g.key(PHX_KEY_PAGE_DOWN)) next = std::min(count - 1, next + visible);
+                if (g.key(PHX_KEY_HOME)) next = 0;
+                if (g.key(PHX_KEY_END)) next = count - 1;
+                if (next != st->selected) {
+                    st->selected = next;
+                    if (next < st->scroll) st->scroll = next;
+                    if (next >= st->scroll + visible) st->scroll = next - visible + 1;
+                }
+            } else if (!picker.folder().empty()) {
+                g.text(list.x + 4, list.y + 2, "No subfolders", pal::dim);
+            }
+            st->scroll = clamp_scroll(st->scroll, count, visible);
+            g.wheel_scroll(list, st->scroll, count, visible);
+            g.scrollbar_v(g.id("np-folder-scroll"), scrollbar, count, visible, st->scroll);
+            bool open = false;
+            for (int i = 0; i < visible && st->scroll + i < count; ++i) {
+                const int k = st->scroll + i;
+                const twk::Rect row{list.x, list.y + i * row_h, list.w, row_h};
+                const bool dbl = g.double_clicked(row);
+                if (g.clicked(row)) { st->selected = k; open = dbl; }
+                if (k == st->selected || g.hover(row)) g.rect(row, pal::hover, twk::kSubImage);
+                g.icon(row.x + 3, row.y + 1, twk::kIconFolderOpen, pal::accent);
+                g.text(row.x + 17, row.y + 2, folders[size_t(k)], pal::text, twk::kSubText, row.w - 20);
+            }
+
+            if (!picker.error().empty()) g.text(body.x, by - 24, picker.error(), pal::bad, twk::kSubText, body.w);
+            g.text(body.x, by - 12, "Enter: open   Backspace: up   Ctrl+Enter: use this folder", pal::dim, twk::kSubText, body.w);
+            twk::Btn use_btn; use_btn.on = true; use_btn.enabled = !picker.folder().empty();
+            twk::Btn open_btn; open_btn.enabled = st->selected >= 0;
+            const bool use = g.button({body.x, by, 104, 14}, "Use this folder", use_btn);
+            open |= g.button({body.x + 110, by, 100, 14}, "Open selected", open_btn);
+            if (g.button({body.x + 216, by, 66, 14}, "Cancel")) return false;
+            const bool enter = g.key(PHX_KEY_ENTER);
+            if (use_btn.enabled && (use || g.key(PHX_KEY_ENTER, twk::kCtrl) || (enter && !open_btn.enabled))) {
+                choose(picker.folder());
+                return false;
+            }
+            up |= g.key(PHX_KEY_BACKSPACE) || g.key(PHX_KEY_LEFT);
+            open |= enter || g.key(PHX_KEY_RIGHT);
+            if (up ? picker.up() : (open && open_btn.enabled && picker.enter(size_t(st->selected)))) {
+                st->selected = -1;
+                st->scroll = 0;
+            }
+            return true;
+        });
+    }
+
+    void new_project_dialog() {
+        struct St { std::string name = "My Game", where, fallback, err; bool first = true, confirmed = false; };
+        auto st = std::make_shared<St>();
+        st->where = st->fallback = default_project_parent(policy.engine_root);
+        push_modal("New project", 444, 130, [this, st](twk::Gui& g, twk::Rect body) {
+            if (g.key(PHX_KEY_ESCAPE)) return false;
             const uint32_t nid = g.id("np-name");
             if (st->first) { g.set_focus(nid, true); g.edit().set(st->name, true); st->first = false; }
             g.text(body.x, body.y + 3, "name", pal::dim);
-            g.text_field(nid, twk::Rect{ body.x + 70, body.y, body.w - 70, 13 }, st->name, "My Game");
+            const bool renamed = g.text_field(nid, {body.x + 70, body.y, body.w - 70, 13}, st->name, "My Game", twk::kFieldLive);
             g.text(body.x, body.y + 20, "location", pal::dim);
-            g.text_field(g.id("np-where"), twk::Rect{ body.x + 70, body.y + 17, body.w - 70, 13 }, st->where, "examples",
-                         0, "The parent folder: relative to the Phosphorus checkout, or an absolute path");
+            const bool moved = g.text_field(g.id("np-where"), {body.x + 70, body.y + 17, body.w - 144, 13},
+                                            st->where, "Type a path or browse", twk::kFieldLive,
+                                            "The parent folder: relative to the Phosphorus checkout, or an absolute path");
+            if (renamed || moved) st->err.clear();
+            const auto parent = new_project_parent_path(policy.engine_root, st->where);
+            if (g.button({body.right() - 68, body.y + 17, 68, 13}, "Browse...") || g.key('o', twk::kCtrl)) {
+                g.blur();
+                project_folder_dialog(parent, st->fallback, [st](const std::string& folder) {
+                    st->where = folder;
+                    st->err.clear();
+                });
+                return true;
+            }
             const std::string slug = project_slug(st->name);
-            const std::string parent = st->where.empty() ? root : (is_abs_path(st->where) ? st->where : join_path(root, st->where));
-            const std::string dir = join_path(parent, slug);
-            g.text(body.x, body.y + 38, "creates " + dir, pal::faint, twk::kSubText, body.w);
+            if (!parent.empty() && !slug.empty())
+                g.text(body.x, body.y + 38, "creates " + (parent / slug).generic_string(), pal::faint, twk::kSubText, body.w);
             g.text(body.x, body.y + 48, "src/main.cpp, assets/ (sprites, tileset, level, prefabs, sounds), phxproject.json", pal::faint, twk::kSubText, body.w);
             if (!st->err.empty()) g.text(body.x, body.y + 62, st->err, pal::bad, twk::kSubText, body.w);
             const int y = body.bottom() - 14;
-            twk::Btn cb; cb.on = true; cb.enabled = !slug.empty();
-            if (g.button(twk::Rect{ body.x, y, 80, 14 }, "Create", cb) || (!slug.empty() && g.focus() == 0 && g.key(PHX_KEY_ENTER))) {
-                const std::string problem = policy.project_dir_problem(dir);
-                if (!problem.empty()) { st->err = problem; return true; }
-                std::string err;
-                if (!create_project(dir, st->name, &err)) { st->err = err; return true; }
-                const std::string d = dir;
-                with_saved_docs("Switch project", [this, d] { open_project(d); });
-                toast("created project " + d, Toast::Good);
+            twk::Btn cb; cb.on = true; cb.enabled = !slug.empty() && !st->where.empty();
+            const bool request = g.button({body.x, y, 80, 14}, "Create", cb) ||
+                (cb.enabled && (g.key(PHX_KEY_ENTER, twk::kCtrl) || (g.focus() == 0 && g.key(PHX_KEY_ENTER))));
+            if (g.button({body.x + 86, y, 70, 14}, "Cancel")) return false;
+            if (request || st->confirmed) {
+                const std::string dir = new_project_destination(policy, st->where, slug, st->err);
+                const bool confirmed = st->confirmed;
+                st->confirmed = false;
+                if (dir.empty()) return true;
+                if (!confirmed && ws.any_dirty()) {
+                    with_saved_docs("Create project", [st] { st->confirmed = true; });
+                    return true;
+                }
+                if (!create_project(dir, st->name, &st->err)) return true;
+                open_project(dir);
+                toast("created project " + dir, Toast::Good);
                 return false;
             }
-            if (g.button(twk::Rect{ body.x + 86, y, 70, 14 }, "Cancel") || g.key(PHX_KEY_ESCAPE)) return false;
             return true;
         });
     }
@@ -1298,6 +1416,16 @@ struct StudioGame final : Game {
                 pending_bake_ = -1;
             }
         }
+        if (budget_build_ >= 0 && jobs) {
+            const JobState st = jobs->result(budget_build_).state;
+            if (st != JobState::Queued && st != JobState::Running) {
+                budget_build_ = -1;
+                if (const int id = budget_launch(); st == JobState::Pass && id >= 0) {
+                    const auto& l = launches[size_t(id)];
+                    jobs->enqueue(id, l.label, l.command);
+                }
+            }
+        }
         if (ticks % 60 == 0) ws.poll_disk(host);
         if (ticks % 600 == 0 && script.empty()) ws.save_session();
 
@@ -1353,6 +1481,7 @@ struct StudioGame final : Game {
         case Tab::Editor:   ws.draw(host, twk::Rect{ 0, kBodyY, kW, kBodyH }); break;
         case Tab::Run:      draw_run(lin); break;
         case Tab::Budget:   if (has_project) draw_budget(); break;
+        case Tab::Problems: if (has_project) draw_problems(); break;
         default: break;
         }
         gui.flush_hint();
@@ -1698,6 +1827,10 @@ struct StudioGame final : Game {
             add(MenuItem{ "New tilemap...", "", wsp, false, false, twk::kIconFileMap }, [this, dir] { switch_tab(Tab::Editor); ws.new_map(host, dir); });
             add(MenuItem{ "New data table...", "", wsp, false, false, twk::kIconFileTable }, [this, dir] { switch_tab(Tab::Editor); ws.new_table(host, dir); });
             add(MenuItem{ "New image / tileset...", "", wsp, false, false, twk::kIconFileImage }, [this, dir] { switch_tab(Tab::Editor); ws.new_image(host, dir); });
+            add(MenuItem{ "New font...", "", wsp, false, false, twk::kIconFileImage }, [this, dir] { switch_tab(Tab::Editor); ws.new_font(host, dir); });
+            add(MenuItem{ "New sound effect...", "", wsp, false, false, twk::kIconFileSound }, [this, dir] { switch_tab(Tab::Editor); ws.new_sfx(host, dir); });
+            add(MenuItem{ "New song...", "", wsp, false, false, twk::kIconFileSound }, [this, dir] { switch_tab(Tab::Editor); ws.new_song(host, dir); });
+            add(MenuItem{ "New dialogue...", "", wsp, false, false, twk::kIconFileCode }, [this, dir] { switch_tab(Tab::Editor); ws.new_dialogue(host, dir); });
             add(MenuItem{ "New file...", "", wsp, false, false, twk::kIconFileCode }, [this, dir] { switch_tab(Tab::Editor); ws.new_code(host, dir); });
             sep();
             add(MenuItem{ "Quick open...", "Ctrl+P", wsp, false, false, twk::kIconSearch }, [this] { switch_tab(Tab::Editor); ws.quick_open(host); });
@@ -1807,8 +1940,8 @@ struct StudioGame final : Game {
             items.push_back(MenuItem{ "Re-run the last launch", "F5", last_launch >= 0, false, false, twk::kIconRefresh });
             items.push_back(MenuItem{ "Stop the running job", "", rid >= 0 && jobs && jobs->can_stop(), false, false, twk::kIconStop });
             const int hit = tg.menu(m_build, items, 200);
-            if (hit >= 0 && hit < int(ids.size())) { run_launch(ids[size_t(hit)]); switch_tab(Tab::Run); }
-            else if (hit == int(ids.size()) + 1 && last_launch >= 0) { run_launch(last_launch); switch_tab(Tab::Run); }
+            if (hit >= 0 && hit < int(ids.size())) { switch_tab(Tab::Run); run_launch(ids[size_t(hit)]); }
+            else if (hit == int(ids.size()) + 1 && last_launch >= 0) { switch_tab(Tab::Run); run_launch(last_launch); }
             else if (hit == int(ids.size()) + 2 && jobs) { jobs->cancel_queue(); jobs->stop_current(); }
         }
         switch (tg.menu(m_help, { MenuItem{ "Keyboard shortcuts", "F1", true, false, false, twk::kIconGear },
@@ -1848,12 +1981,32 @@ struct StudioGame final : Game {
     // ---------------------------------------------------------------------------------------
     // BUDGET (projects): what the game used on each target, measured, against what it allows
     // ---------------------------------------------------------------------------------------
-    struct BudgetTarget { const char* key; const char* label; const char* bundle_suffix; BudgetReport rep; BundleFacts facts;
-                          int64_t stamp = 0; };
-    BudgetTarget budget_[3] = { { "desktop", "PC", ".phxp", {}, {}, 0 }, { "gba", "GBA", ".t0.phxp", {}, {}, 0 },
-                                { "psp", "PSP", ".t1.phxp", {}, {}, 0 } };
+    struct BudgetTarget {
+        const char* key;
+        const char* label;
+        const char* bundle_suffix;
+        BudgetReport rep{};
+        BundleFacts facts{};
+        int64_t stamp = 0;
+        int64_t bundle_stamp = 0;
+        int scroll = 0;
+    };
+    BudgetTarget budget_[3] = { {"desktop", "PC", ".phxp"}, {"gba", "GBA", ".t0.phxp"}, {"psp", "PSP", ".t1.phxp"} };
     uint64_t budget_tick_ = ~uint64_t(0);
     bool budget_stale_ = false;
+    int budget_build_ = -1;
+
+    void reset_budgets() {
+        budget_build_ = -1;
+        budget_tick_ = ~uint64_t(0);
+        for (auto& t : budget_) t = {t.key, t.label, t.bundle_suffix};
+    }
+
+    int budget_launch() const {
+        for (size_t i = 0; i < launches.size(); ++i)
+            if (launches[i].label == "Measure budgets" && launch_missing[i].empty()) return int(i);
+        return -1;
+    }
 
     // The project's bundle name: build/<slug>.phxp as the project lists it (else from its name).
     std::string budget_slug() const {
@@ -1879,15 +2032,20 @@ struct StudioGame final : Game {
         bool measured = false;
         for (BudgetTarget& t : budget_) {
             const std::string rp = build + "budget-" + t.key + ".json";
-            const int64_t st = file_stamp(rp);
+            const int64_t st = host.access(rp) == Access::None ? 0 : file_stamp(rp);
             if (st != t.stamp) {
                 t.stamp = st;
                 std::string text;
                 t.rep = BudgetReport{};
                 if (st && read_text(rp, text)) BudgetReport::parse(text, t.rep);
             }
-            BundleDoc d;
-            t.facts = BundleDoc::load(build + slug + t.bundle_suffix, d) ? bundle_facts(d, &names) : BundleFacts{};
+            const std::string bp = build + slug + t.bundle_suffix;
+            const int64_t bundle_stamp = host.access(bp) == Access::None ? 0 : file_stamp(bp);
+            if (bundle_stamp != t.bundle_stamp) {
+                t.bundle_stamp = bundle_stamp;
+                BundleDoc d;
+                t.facts = bundle_stamp && BundleDoc::load(bp, d) ? bundle_facts(d, &names) : BundleFacts{};
+            }
             if (t.rep.ok && (!measured || st < oldest)) { oldest = st; measured = true; }
         }
         int64_t na = 0, ns = 0;
@@ -2029,22 +2187,21 @@ struct StudioGame final : Game {
         section(x0, y0, kW - 16 - 136, "BUDGETS  (the game run headlessly as each target, with scripted play)");
         int y = y0 + 14;
         const bool any = budget_[0].rep.ok || budget_[1].rep.ok || budget_[2].rep.ok;
-        const bool can_measure = std::any_of(launches.begin(), launches.end(), [](const Launch& l) { return l.label == "Measure budgets"; });
-        bool running = false;                            // a Measure (or any launch) in progress
-        for (size_t i = 0; i < launches.size(); ++i)
-            if (launches[i].label == "Measure budgets" && jobs && jobs->running_id() == int(i)) running = true;
-        if (gui.button(Rect{ x0, y, 110, 13 }, running ? "measuring..." : "Measure budgets", running, can_measure && !running,
-                       "Bake for every tier, then run the game as PC, GBA (fixed point, PPU) and PSP for 30 s of play: "
-                       "make project-budget (see the Run view)")) {
-            if (!run_launch_labelled("Measure budgets")) toast("this project has no 'Measure budgets' launch", Toast::Warn);
-        }
-        std::string note = !can_measure ? "no budget launch configured" : !any ? "not measured yet: press Measure (about a minute)"
-                         : budget_stale_ ? "the assets or code changed since: measure again" : "up to date with configured assets and source";
-        gui.text(x0 + 118, y + 3, note, !any || budget_stale_ ? pal::warn : pal::good, kLyText, kW - x0 - 130);
+        const int measure = budget_launch();
+        const JobState job = jobs && measure >= 0 ? jobs->result(measure).state : JobState::Idle;
+        const bool running = job == JobState::Queued || job == JobState::Running;
+        if (gui.button(Rect{ x0, y, 110, 13 }, running ? "measuring..." : "Measure budgets", running, measure >= 0 && !running,
+                       "Bake and measure PC, GBA (fixed point, PPU) and PSP. Also runs after a successful Build."))
+            run_launch(measure);
+        const char* note = running ? "measuring PC, GBA and PSP; results appear as each target finishes"
+                         : measure < 0 ? "no budget launch available" : job == JobState::Fail ? "a measurement failed - see Run"
+                         : !any ? "not measured yet: Build or Measure budgets"
+                         : budget_stale_ ? "assets or code changed: Build or measure again" : "up to date with configured assets and source";
+        gui.text(x0 + 118, y + 3, note, !any || budget_stale_ || job == JobState::Fail ? pal::warn : pal::good, kLyText, kW - x0 - 130);
         y += 20;
         const int gap = 8, cw = (kW - 2 * x0 - 2 * gap) / 3;
         for (int k = 0; k < 3; ++k) {
-            const BudgetTarget& t = budget_[k];
+            BudgetTarget& t = budget_[k];
             const int cx = x0 + k * (cw + gap);
             int cy = y;
             gui.rect(Rect{ cx, cy, cw, kH - kBotH - cy - 6 }, pal::panel, kLyPanel);
@@ -2054,44 +2211,70 @@ struct StudioGame final : Game {
             cy += 18;
             const std::vector<BudgetLine> lines = budget_lines(t.key, t.rep, t.facts);
             if (lines.empty()) { gui.text(cx + 6, cy, "no bundle or report yet", pal::faint, kLyText, cw - 12); continue; }
+            const Rect body{ cx, cy, cw - 7, std::max(0, kH - kBotH - cy - 8) };
+            const int right = body.x + body.w;
+            cy -= t.scroll;
+            tg.push_clip(body);
             for (const BudgetLine& ln : lines) {
-                if (cy + 24 > kH - kBotH) break;
+                const bool arena_warning = &ln == &lines.front() && t.rep.ok && ln.level != Level::Ok && ln.level != Level::Info;
                 const Rgba col = ln.level == Level::Over ? pal::bad : ln.level == Level::Close ? pal::warn
                                : ln.level == Level::Ok ? pal::good : pal::dim;
                 const std::string val = ln.limit ? (ln.bytes ? human_bytes(ln.used) + " / " + human_bytes(ln.limit)
                                                              : fmt("%llu / %llu", (unsigned long long)ln.used, (unsigned long long)ln.limit))
                                                  : (ln.bytes ? human_bytes(ln.used) : fmt("%llu", (unsigned long long)ln.used));
                 // the label, then its bar (when it has a limit) with the value at the right
-                gui.text(cx + 6, cy, ln.what, pal::text, kLyText, cw - 12);
+                gui.text(cx + 6, cy, ln.what, arena_warning ? col : pal::text, kLyText, body.w - 12);
                 cy += 10;
                 const int vw = Gui::text_w(val);
-                gui.text(cx + cw - 6 - vw, cy, val, col, kLyText);
+                gui.text(right - 6 - vw, cy, val, col, kLyText);
                 if (ln.limit) {
-                    const Rect bar{ cx + 6, cy + 2, std::max(10, cw - 18 - vw), 4 };
+                    const Rect bar{ cx + 6, cy + 2, std::max(10, body.w - 18 - vw), 4 };
                     gui.rect(bar, pal::bar, kLyWidget);
-                    const int fw = int(std::min<uint64_t>(uint64_t(bar.w), ln.used * uint64_t(bar.w) / std::max<uint64_t>(1, ln.limit)));
+                    const int fw = ln.used >= ln.limit ? bar.w : int(double(ln.used) / double(ln.limit) * bar.w);
                     gui.rect(Rect{ bar.x, bar.y, fw, bar.h }, col, kLyImage);
                 }
                 cy += 10;
                 if (!ln.note.empty()) {
-                    for (const std::string& w : wrap(ln.note, std::max(10, (cw - 16) / Gui::text_w("x")))) {
-                        gui.text(cx + 10, cy, w, pal::faint, kLyText, cw - 16);
+                    for (const std::string& w : wrap(ln.note, std::max(10, (body.w - 16) / Gui::text_w("x")))) {
+                        gui.text(cx + 10, cy, w, arena_warning ? col : pal::faint, kLyText, body.w - 16);
                         cy += 9;
                     }
                 }
                 cy += 4;
             }
-            if (t.facts.ok && cy + 30 < kH - kBotH) {
+            if (!t.rep.stores.empty()) {
+                gui.text(cx + 6, cy, "component stores", pal::dim, kLyText, body.w - 12);
+                cy += 11;
+                for (const auto& store : t.rep.stores) {
+                    if (cy + 9 >= body.y && cy < body.bottom()) {
+                        const std::string value = store.failed ? "failed" : human_bytes(store.bytes);
+                        const int vw = Gui::text_w(value);
+                        const Rgba color = store.failed ? pal::bad : pal::text;
+                        gui.text(cx + 10, cy, store.name, color, kLyText, body.w - 21 - vw);
+                        gui.text(right - 6 - vw, cy, value, color, kLyText);
+                        tg.tip(Rect{cx + 6, cy, body.w - 6, 10}, store.name + ": " + fmt("%llu bytes committed%s",
+                               (unsigned long long)store.bytes, store.failed ? " before arena exhaustion" : ""));
+                    }
+                    cy += 10;
+                }
+                cy += 5;
+            }
+            if (t.facts.ok) {
                 gui.text(cx + 6, cy, "biggest assets", pal::dim, kLyText);
                 cy += 10;
                 for (const auto& bg : t.facts.biggest) {
-                    if (cy + 9 > kH - kBotH) break;
-                    gui.text(cx + 10, cy, bg.name, pal::faint, kLyText, cw - 70);
+                    gui.text(cx + 10, cy, bg.name, pal::faint, kLyText, body.w - 70);
                     const std::string v = human_bytes(bg.bytes);
-                    gui.text(cx + cw - 6 - Gui::text_w(v), cy, v, pal::faint, kLyText);
+                    gui.text(right - 6 - Gui::text_w(v), cy, v, pal::faint, kLyText);
                     cy += 9;
                 }
             }
+            tg.pop_clip();
+            const int content = cy + t.scroll - body.y;
+            t.scroll = clamp_scroll(t.scroll, content, body.h);
+            tg.wheel_scroll(body, t.scroll, content, body.h, 24);
+            if (content > body.h && body.h > 0)
+                tg.scrollbar_v(tg.id("budget-card-scroll", k), Rect{right, body.y, 5, body.h}, content, body.h, t.scroll);
         }
     }
 
@@ -2944,10 +3127,79 @@ struct StudioGame final : Game {
         }
     }
 
+    void refresh_problems() {
+        const AssetAccess access = [this](const std::string& p) { return host.access(p); };
+        ProjectDoc saved;
+        std::string error;
+        if (access(project.file()) == Access::None) error = "Project settings are outside the readable project";
+        else ProjectDoc::load(project.dir, saved, &error);
+        if (error.empty()) problems = AssetIndex::scan_project(saved, access).problems;
+        else problems = {{{ProjectDoc::kFile, {}}, std::move(error), true}};
+        problem_errors = int(std::count_if(problems.begin(), problems.end(), [](const AssetProblem& p) { return p.error; }));
+        problem_scroll = 0;
+        problems_stale = false;
+    }
+
+    bool preflight_launch(const Launch& launch) {
+        if (!has_project || (!launch.exports_project && launch.group != Group::Play &&
+                             !(launch.windowed && (launch.group == Group::Cross || launch.group == Group::Test)))) return true;
+        refresh_problems();
+        const bool blocked = launch.exports_project && problem_errors != 0;
+        if (!problems.empty()) {
+            switch_tab(Tab::Problems);
+            toast(blocked ? "Export blocked: fix the errors in Problems"
+                          : launch.label + " continues; see Problems for authoring diagnostics",
+                  blocked ? Toast::Bad : Toast::Warn);
+        }
+        return !blocked;
+    }
+
+    void draw_problems() {
+        if (problems_stale) refresh_problems();
+        const twk::Rect panel{4, kBodyY + 4, kW - 8, kBodyH - 8};
+        tg.rect(panel, pal::panel, twk::kSubFill);
+        if (tg.button({panel.right() - 70, panel.y + 3, 64, 14}, "Rescan")) refresh_problems();
+        const int warnings = int(problems.size()) - problem_errors;
+        tg.text(panel.x + 6, panel.y + 5, fmt("PROBLEMS   %d error%s   %d warning%s", problem_errors,
+                problem_errors == 1 ? "" : "s", warnings, warnings == 1 ? "" : "s"),
+                problem_errors ? pal::bad : warnings ? pal::warn : pal::good);
+        tg.text(panel.x + 6, panel.y + 20,
+                ws.any_dirty() ? "Saved data only. Open tabs have unsaved edits." : "Saved author data only. Click a problem to open its source.",
+                pal::dim);
+        twk::Rect list{panel.x + 5, panel.y + 35, panel.w - 10, panel.h - 39};
+        const twk::Rect sb = twk::cut_right(list, 5);
+        const int row_h = 23;
+        const int visible = std::max(1, list.h / row_h);
+        const int count = int(problems.size());
+        tg.wheel_scroll(list, problem_scroll, count, visible);
+        tg.scrollbar_v(tg.id("problem-list"), sb, count, visible, problem_scroll);
+        if (count == 0) tg.text(list.x + 3, list.y + 2, "No problems found.", pal::good);
+        tg.push_clip(list);
+        for (int i = 0; i < visible && problem_scroll + i < count; ++i) {
+            const auto& p = problems[size_t(problem_scroll + i)];
+            const twk::Rect row{list.x, list.y + i * row_h, list.w, row_h - 2};
+            const bool hover = tg.hover(row);
+            tg.rect(row, hover ? pal::hover : pal::panel2, twk::kSubWidget);
+            tg.text(row.x + 4, row.y + 2, p.error ? "Error" : "Warning", p.error ? pal::bad : pal::warn);
+            tg.text(row.x + 55, row.y + 2, p.message, pal::text, twk::kSubText, row.w - 59);
+            const std::string where = p.from.file + (p.from.field.empty() ? "" : " : " + p.from.field);
+            tg.text(row.x + 55, row.y + 12, where, pal::dim, twk::kSubText, row.w - 59);
+            if (hover) {
+                tg.tip(row, p.message + " - " + where);
+                tg.cursor = PHX_CURSOR_HAND;
+                if (tg.clicked(row) && ws.open(host, ws.tree.abs(p.from.file))) switch_tab(Tab::Editor);
+            }
+        }
+        tg.pop_clip();
+    }
+
     void run_launch(int i) {
         if (!launch_missing[size_t(i)].empty() || !jobs) return;
+        const auto& launch = launches[size_t(i)];
+        if (!preflight_launch(launch)) return;
         diags.clear();                                   // errors now come from this build
-        jobs->enqueue(i, launches[size_t(i)].label, launches[size_t(i)].command);
+        if (jobs->enqueue(i, launch.label, launch.command) && launch.label == "Build" && budget_launch() >= 0)
+            budget_build_ = i;
         last_launch = i;
         con_follow = true;
     }
@@ -3013,9 +3265,6 @@ struct StudioGame final : Game {
         gui.rect(con_r, pal::bar, kLyPanel);
         gui.frame(con_r, pal::line, kLyWidget);
         const int rid = jobs ? jobs->running_id() : -1;
-        std::string head = "CONSOLE";
-        if (rid >= 0) head += fmt("  running %s  %.1f s", jobs->running_label().c_str(), jobs->running_seconds());
-        gui.text(con_r.x + 6, con_r.y + 4, head, rid >= 0 ? pal::accent : pal::dim, kLyText, con_r.w - 150);
         int bx = con_r.x + con_r.w - 6;
         auto tool = [&](const char* label, bool on, bool enabled, const char* help) {
             const int w = Gui::text_w(label) + 10;
@@ -3025,35 +3274,44 @@ struct StudioGame final : Game {
             return hit;
         };
         if (tool("follow", con_follow, true, "Keep the newest output in view")) con_follow = !con_follow;
-        if (tool("clear", false, true, "Clear the console")) { con.clear(); log.clear(); log_consumed = log.total(); con_scroll = 0; }
+        if (tool("clear", false, true, "Clear the console")) {
+            con.clear(); con_summary.clear(); log.clear(); log_consumed = log.total(); con_scroll = 0;
+            con_links.clear(); con_link_base = 0;
+        }
         if (tool("stop", false, rid >= 0 && jobs && jobs->can_stop(),
                  jobs && jobs->can_stop() ? "Stop the running job and everything it started (and drop the queue)"
                                           : "Stopping needs `setsid` (util-linux)")) {
             jobs->cancel_queue();
             jobs->stop_current();
         }
+        if (tool("raw", con_raw, true, "Toggle full output, including build commands and bake details")) {
+            con_raw = !con_raw;
+            con_scroll = 0;
+        }
+        std::string head = con_raw ? "RAW OUTPUT" : "SUMMARY";
+        if (rid >= 0) head += fmt("  %s  %.1f s", jobs->running_label().c_str(), jobs->running_seconds());
+        gui.text(con_r.x + 6, con_r.y + 4, head, rid >= 0 ? pal::accent : pal::dim, kLyText, bx - con_r.x - 12);
 
         const int top = con_r.y + 16, row_h = 9;
         const int visible = (con_r.h - 20) / row_h;
-        const int n = int(con.size());
+        const int n = int(con_raw ? con.size() : con_summary.size());
         if (in.just(Button::Up) || repeat(in, Button::Up))     { con_scroll -= 1; con_follow = false; }
         if (in.just(Button::Down) || repeat(in, Button::Down)) { con_scroll += 1; }
         if (con_follow) con_scroll = n - visible;
         con_scroll = clamp_scroll(con_scroll, n, visible);
         if (!con_follow && con_scroll >= n - visible && n > visible && in.down(Button::Down)) con_follow = true;
-        if (con.empty()) {
-            gui.text(con_r.x + 10, top + 10, "Click anything on the left to build and run it.", pal::dim);
-            gui.text(con_r.x + 10, top + 22, "Output streams here, coloured: PASS, FAIL, errors,", pal::faint);
-            gui.text(con_r.x + 10, top + 32, "warnings; compiler command lines are dimmed.", pal::faint);
-            gui.text(con_r.x + 10, top + 50, "Games and editors open their own windows;", pal::faint);
-            gui.text(con_r.x + 10, top + 60, "the job ends when you close them.", pal::faint);
+        if (n == 0) {
+            if (con.empty()) gui.text(con_r.x + 10, top + 10, "Choose a launch on the left.", pal::dim);
+            else gui.text(con_r.x + 10, top + 10, "No results or diagnostics yet.", pal::dim);
+            if (!con_raw) gui.text(con_r.x + 10, top + 22, "Select raw to see the full output.", pal::faint);
         }
         for (int i = 0; i < visible && con_scroll + i < n; ++i) {
-            const ConLine& l = con[size_t(con_scroll + i)];
+            const size_t row = size_t(con_scroll + i);
+            const ConLine& l = con[con_raw ? row : con_summary[row]];
             const Rect lr{ con_r.x + 2, top + i * row_h, con_r.w - 12, row_h };
-            if (l.diag >= 0 && l.diag < int(diags.size())) {
-                // compiler diagnostics are links: click to open the file at the line
-                const Diag& dg = diags[size_t(l.diag)];
+            if (l.link != std::string::npos) {
+                // Diagnostics and debugger frames link to source when the project can read it.
+                const Diag& dg = con_links[l.link - con_link_base];
                 const Access acc = policy.access(dg.file);
                 if (gui.hover(lr)) {
                     if (acc != Access::None) {
@@ -3092,32 +3350,49 @@ struct StudioGame final : Game {
         return o;
     }
 
-    // Wrap newly logged lines to the console width (compiler command lines stay one truncated row).
+    // Wrap new output for both views; the summary keeps only result and diagnostic rows.
     void pull_console() {
         const uint64_t total = log.total();
         if (total == log_consumed) return;
         uint64_t fresh = total - log_consumed;
         log_consumed = total;
         if (fresh > log.size()) fresh = log.size();
-        const size_t cols = size_t((kW - kCatW - 12 - 16) / kAdv);
+        const size_t cols = size_t(std::max(3, (kW - kCatW - 12 - 16) / kAdv));
         for (size_t i = log.size() - size_t(fresh); i < log.size(); ++i) {
-            LogLine l = log.at(i);
-            l.text = ascii_quotes(l.text);                  // GCC's curly quotes -> the ASCII font's
-            int di = -1;
+            const auto& l = log.at(i);
+            std::string text = ascii_quotes(l.text);
+            size_t link = std::string::npos;
             Diag dg;
-            if (parse_diag(l.text, dg) && diags.size() < 2000) {
+            const bool compiler_diag = parse_diag(text, dg);
+            const bool diagnostic = compiler_diag || parse_gdb_frame(text, dg);
+            if (diagnostic) {
                 dg.file = resolve_diag_file(dg.file);
-                diags.push_back(dg);
-                di = int(diags.size()) - 1;
+                if (compiler_diag && diags.size() < 2000) diags.push_back(dg);
+                link = con_link_base + con_links.size();
+                con_links.push_back(std::move(dg));
             }
-            if (l.tone == Tone::Dim || l.text.size() <= cols) { con.push_back(ConLine{ l.text, l.tone, di }); continue; }
-            bool first = true;
-            for (const std::string& part : wrap(l.text, cols - 2)) {
-                con.push_back(ConLine{ first ? part : "  " + part, l.tone, di });
-                first = false;
-            }
+            const bool show = show_console_line(l, false, diagnostic);
+            auto add = [&](std::string part) {
+                if (show) con_summary.push_back(con.size());
+                con.push_back(ConLine{std::move(part), l.tone, link});
+            };
+            if (text.size() <= cols) add(std::move(text));
+            else for (size_t at = 0; at < text.size(); at += cols) add(text.substr(at, cols));
         }
-        if (con.size() > 12000) con.erase(con.begin(), con.begin() + long(con.size() - 10000));
+        if (con.size() > 12000) {
+            const size_t removed = con.size() - 10000;
+            con.erase(con.begin(), con.begin() + long(removed));
+            const auto first_link = std::find_if(con.begin(), con.end(),
+                [](const ConLine& row) { return row.link != std::string::npos; });
+            const size_t keep_link = first_link == con.end() ? con_link_base + con_links.size() : first_link->link;
+            con_links.erase(con_links.begin(), con_links.begin() + (keep_link - con_link_base));
+            con_link_base = keep_link;
+            const auto keep = std::lower_bound(con_summary.begin(), con_summary.end(), removed);
+            const int summary_removed = int(keep - con_summary.begin());
+            con_summary.erase(con_summary.begin(), keep);
+            for (auto& row : con_summary) row -= removed;
+            con_scroll = std::max(0, con_scroll - (con_raw ? int(removed) : summary_removed));
+        }
     }
 };
 
@@ -3130,6 +3405,7 @@ const std::string& StudioHost::root() const { return s->ws_root; }
 Access StudioHost::access(const std::string& path_abs) { return s->policy.access(path_abs); }
 std::vector<std::pair<std::string, std::string>> StudioHost::api_dirs() { return s->api_dirs(); }
 std::string StudioHost::project_name() const { return s->has_project ? s->project.name : std::string(); }
+const CollisionLayers& StudioHost::collision_layers() const { return s->project.collision_layers; }
 std::string StudioHost::default_new_folder(bool code) const {
     const auto& roots = code ? s->project.source : s->project.assets;
     return s->has_project && !roots.empty() ? roots.front() : std::string();
@@ -3162,18 +3438,24 @@ std::vector<std::string> StudioHost::files_with(const std::vector<std::string>& 
         for (const std::string& e : exts) if (lower_ext(rel) == e) { out.push_back(rel); break; }
     return out;
 }
-bool StudioHost::play_from(int x, int y) {
+bool StudioHost::play_from(const std::string& map, int x, int y) {
     if (!s->jobs || !s->has_project) return false;
     for (size_t i = 0; i < s->launches.size(); ++i) {
         const Launch& l = s->launches[i];
         if (l.group != Group::Play || l.label != "Play") continue;
         if (!s->launch_missing[i].empty()) { s->toast("Play needs " + s->launch_missing[i], Toast::Warn); return true; }
+        if (!s->preflight_launch(l)) return true;
         s->diags.clear();
-        s->jobs->enqueue(int(i), "Play from " + std::to_string(x) + "," + std::to_string(y),
-                         "export PHX_PLAY_FROM='" + std::to_string(x) + "," + std::to_string(y) + "'; " + l.command);
+        const std::string point = std::to_string(x) + "," + std::to_string(y);
+        if (!s->jobs->enqueue(int(i), "Play from " + map + " " + point,
+                              "export PHX_PLAY_FROM='" + point + "' PHX_PLAY_FROM_MAP=" + shell_quote(map) +
+                              "; " + l.command)) {
+            s->toast("Play is already queued or running", Toast::Warn);
+            return true;
+        }
         s->last_launch = int(i);
         s->con_follow = true;
-        s->toast(fmt("playing from %d,%d - see the Run view", x, y), Toast::Good);
+        s->toast("playing " + map + " from " + point + " - see the Run view", Toast::Good);
         return true;
     }
     return false;
@@ -3185,8 +3467,13 @@ bool StudioHost::run_make(const std::string& target) {
     s->toast("make " + target + " - see the Run view");
     return true;
 }
+bool StudioHost::document_open(const std::string& path_abs) const {
+    const std::string path = canon_path(path_abs);
+    return std::any_of(s->ws.docs.begin(), s->ws.docs.end(), [&](const auto& doc) { return doc->path == path; });
+}
 void StudioHost::file_saved(const std::string& path_abs) {
     if (lower_ext(path_abs) == ".json") s->prefab_dirty = true;
+    s->problems_stale = true;
     s->ws.refresh_tree();
 }
 std::vector<Diag> StudioHost::diagnostics_for(const std::string& path_abs) {
@@ -3209,7 +3496,7 @@ void StudioHost::stop_pcm() {
 }
 
 void usage() {
-    std::printf("usage: phxstudio [--project DIR | --engine-dev] [--root DIR] [--scale N] [--tab editor|assets|run|overview]\n"
+    std::printf("usage: phxstudio [--project DIR | --engine-dev] [--root DIR] [--scale N] [--tab editor|assets|run|budget|problems|overview]\n"
                 "                 [--open FILE]... [--bundle FILE.phxp] [--asset NAME] [--run LAUNCH]... [--fresh]\n"
                 "                 [--shot OUT.ppm [--shot-frame N]] [--script \"CMD; CMD...\" | FILE]\n"
                 "  --project DIR  open a game project (a folder with a phxproject.json). The Studio then\n"
@@ -3260,7 +3547,7 @@ int main(int argc, char** argv) {
         else if (a == "--tab" && i + 1 < argc) {
             const std::string t = argv[++i];
             game.tab = t == "assets" ? Tab::Assets : t == "run" ? Tab::Run : t == "overview" ? Tab::Overview
-                     : t == "budget" ? Tab::Budget : Tab::Editor;
+                     : t == "budget" ? Tab::Budget : t == "problems" ? Tab::Problems : Tab::Editor;
         } else if (a == "--help" || a == "-h") { usage(); return 0; }
         else { std::fprintf(stderr, "phxstudio: unknown argument '%s'\n", a.c_str()); usage(); return 1; }
     }

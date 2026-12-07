@@ -16,6 +16,7 @@
 // editor's "Edit tile" opens the tileset here focused on that tile (focus_tile()).
 #include "host.h"
 #include "pixeldoc.h"
+#include "spritecollider.h"
 
 #include "phx/render/renderer.h"
 
@@ -59,7 +60,7 @@ public:
             img_path = p;
             if (!PixelDoc::load_png(p, img, err)) return false;
             has_def = false;
-            detect_tile_size();
+            detect_tile_size(h);
             frame_grid_ = img.w % tile_w_ == 0 && img.h % tile_h_ == 0 && (img.w > tile_w_ || img.h > tile_h_);
         } else {
             if (!SprDoc::load(p, spr, err)) return false;
@@ -89,12 +90,20 @@ public:
 
     FileKind kind() const override { return has_def ? FileKind::Sprite : FileKind::Image; }
     int icon() const override { return has_def ? kIconSprite : kIconFileImage; }
-    bool dirty() const override { return img.dirty || spr.dirty; }
+    bool dirty() const override { return img.dirty || spr.dirty || collider_.dirty(); }
     bool save(Host& h, std::string* err) override {
         commit_float();
+        finish_collider_drag();
         if (h.access(img_path) != Access::Write || h.access(path) != Access::Write) {
             if (err) *err = base_name(img_path) + " is not part of the project (read-only)";
             return false;
+        }
+        if (collider_.dirty()) {
+            const std::string& file = collider_.path;
+            const Access access = h.access(file);
+            if (!collider_.save(access, access == Access::Write && h.document_open(file), err)) return false;
+            collider_stamp_ = file_stamp(file);
+            h.file_saved(file);
         }
         if (img.dirty || !pfs::exists(img_path)) {
             if (!img.save_png(img_path, err)) return false;
@@ -121,21 +130,34 @@ public:
     }
     bool undo() override {
         commit_float();
+        finish_collider_drag();
         if (hist_.empty()) return false;
         const char k = hist_.back();
         hist_.pop_back();
         bool ok = false;
         if (k == 'i') ok = img.undo();
-        else if (!spr_undo_.empty()) { spr_redo_.push_back(spr); spr = spr_undo_.back(); spr_undo_.pop_back(); spr.dirty = true; ok = true; }
+        else if (k == 'b' && !collider_undo_.empty()) {
+            collider_redo_.push_back(collider_.size);
+            collider_.size = collider_undo_.back();
+            collider_undo_.pop_back();
+            ok = true;
+        } else if (k == 's' && !spr_undo_.empty()) { spr_redo_.push_back(spr); spr = spr_undo_.back(); spr_undo_.pop_back(); spr.dirty = true; ok = true; }
         if (ok) redo_hist_.push_back(k);
         return ok;
     }
     bool redo() override {
+        finish_collider_drag();
         if (redo_hist_.empty()) return false;
         const char k = redo_hist_.back();
         redo_hist_.pop_back();
         bool ok = false;
         if (k == 'i') ok = img.redo();
+        else if (k == 'b') {
+            collider_undo_.push_back(collider_.size);
+            collider_.size = collider_redo_.back();
+            collider_redo_.pop_back();
+            ok = true;
+        }
         else if (!spr_redo_.empty()) { spr_undo_.push_back(spr); spr = spr_redo_.back(); spr_redo_.pop_back(); spr.dirty = true; ok = true; }
         if (ok) hist_.push_back(k);
         return ok;
@@ -144,7 +166,7 @@ public:
         std::string s = fmt("%dx%d", img.w, img.h);
         if (has_def) s += fmt("  %d frames of %dx%d", spr.frame_count(img.w, img.h), spr.frame_w, spr.frame_h);
         else if (frame_grid_) s += fmt("  %d tiles of %dx%d (tile %d = GID %d)", frame_count(), tile_w_, tile_h_, frame_, frame_ + 1);
-        s += fmt("  zoom %.3gx  %zu colours", cv_.zoom, colour_count_);
+        s += fmt("  zoom %.3gx  %zu colours", collider_mode_ ? collider_cv_.zoom : cv_.zoom, colour_count_);
         if (hover_x_ >= 0) s += fmt("  (%d,%d)", hover_x_, hover_y_);
         return s;
     }
@@ -183,19 +205,20 @@ public:
 
         Rect r = area;
         g.rect(r, g.th.bg, kSubBg);
-        const Rect tools = cut_left(r, 22);
-        const Rect side = cut_right(r, std::min(190, std::max(150, area.w / 4)));
+        draw_side(h, cut_right(r, std::min(190, std::max(150, area.w / 4))));
+        const Rect tools = collider_mode_ ? Rect{} : cut_left(r, 22);
         const Rect top = cut_top(r, 16);
+        const bool strip_visible = show_strip() && (has_def || !collider_mode_);
         Rect strip{};
-        if (show_strip()) strip = cut_bottom(r, std::max(44, std::min(84, cell_h() * 2 + 24)));
+        if (strip_visible) strip = cut_bottom(r, std::max(44, std::min(84, cell_h() * 2 + 24)));
         const Rect canvas = r;
 
-        draw_tools(g, tools);
+        if (!collider_mode_) draw_tools(g, tools);
         draw_topbar(h, top);
         keys(h);
-        draw_canvas(h, canvas);
-        if (show_strip()) draw_strip(h, strip);
-        draw_side(h, side);
+        if (collider_mode_) draw_collider_canvas(h, canvas);
+        else draw_canvas(h, canvas);
+        if (strip_visible) draw_strip(h, strip);
         g.pop_id();
     }
 
@@ -228,13 +251,25 @@ private:
     PixelDoc::Region float_;
     int fx_ = 0, fy_ = 0, fdx_ = 0, fdy_ = 0;
     PixelDoc::Region clip_board_;
-    // history routing ('i' image, 's' sprite def)
+    // history routing ('i' image, 's' sprite def, 'b' collider)
     std::vector<char> hist_, redo_hist_;
     std::vector<SprDoc> spr_undo_, spr_redo_;
     bool want_resize_ = false, want_mkdef_ = false;
     std::string hex_;
     int clip_scroll_ = 0;
     int trans_ = -1, trans_scroll_ = 0;    // the selected transition (Clips tab)
+    Canvas collider_cv_;
+    SpriteColliderDoc collider_;
+    std::vector<ColliderPrefab> prefab_matches_;
+    std::vector<std::string> prefab_labels_;
+    std::string collider_def_;  // a same-stem sprite definition takes priority over a PNG
+    int prefab_choice_ = -1;
+    int64_t collider_stamp_ = 0;
+    bool collider_mode_ = false, collider_locked_ = false;
+    bool collider_readable_ = false;
+    int collider_axis_ = 0;             // 1: right handle, 2: bottom handle
+    ColliderSize drag_start_;
+    std::vector<ColliderSize> collider_undo_, collider_redo_;
 
     // ---- document plumbing ----
     void push_img_undo() { img.push_undo(); hist_.push_back('i'); redo_hist_.clear(); }
@@ -277,12 +312,13 @@ private:
 
     // A plain PNG: take the tile size from a map in the same folder that uses it as its tileset,
     // or a sprite def that uses it as its sheet; 8x8 (the GBA tile) otherwise.
-    void detect_tile_size() {
+    void detect_tile_size(Host& h) {
         tile_w_ = tile_h_ = 8;
         const std::string dir = dir_name(img_path), me = base_name(img_path);
         std::error_code ec;
         for (pfs::directory_iterator it(dir.empty() ? "." : dir, ec), end; !ec && it != end; it.increment(ec)) {
             const std::string f = it->path().generic_string(), ext = lower_ext(f);
+            if ((ext != ".tmj" && ext != ".sprdef" && ext != ".json") || h.access(f) == Access::None) continue;
             if (ext == ".tmj") {
                 phxtool::TmapDoc m;
                 std::string text = read_head(f, 1u << 22);
@@ -408,21 +444,27 @@ private:
         Gui& g = h.gui();
         g.rect(r, g.th.panel, kSubFill);
         Gui::Row row(Rect{ r.x + 4, r.y + 2, r.w - 8, 12 }, 2);
+        Canvas& view = collider_mode_ ? collider_cv_ : cv_;
+        const int cx = (collider_mode_ && has_def ? cell_w() : img.w) / 2;
+        const int cy = (collider_mode_ && has_def ? cell_h() : img.h) / 2;
+        const int zoom_x = view.to_sx(cx), zoom_y = view.to_sy(cy);
         auto toggle = [&](int icon, bool& v, const char* help) {
             if (g.icon_button(row.take(15), icon, help, v)) v = !v;
         };
-        toggle(kIconGrid, grid_, "Pixel grid (shows at zoom >= 6)");
-        toggle(kIconAnim, frame_grid_, has_def ? "Frame grid" : "Tile grid + the tile strip (the tile size is in the Image tab)");
-        if (has_def) toggle(kIconOnion, onion_, "Onion skin: the previous frame shows through the current one");
-        toggle(kIconMirror, mirror_, "Mirror painting around the frame's (or image's) centre line");
-        toggle(kIconGba, gba_, "GBA colours: snap every painted colour to BGR555, what the GBA can show");
-        toggle(kIconTileCheck, tiles_, "GBA tile check: 8x8 tiles with > 15 colours (the 4bpp limit) outlined red");
+        if (!collider_mode_) {
+            toggle(kIconGrid, grid_, "Pixel grid (shows at zoom >= 6)");
+            toggle(kIconAnim, frame_grid_, has_def ? "Frame grid" : "Tile grid + the tile strip (the tile size is in the Image tab)");
+            if (has_def) toggle(kIconOnion, onion_, "Onion skin: the previous frame shows through the current one");
+            toggle(kIconMirror, mirror_, "Mirror painting around the frame's (or image's) centre line");
+            toggle(kIconGba, gba_, "GBA colours: snap every painted colour to BGR555, what the GBA can show");
+            toggle(kIconTileCheck, tiles_, "GBA tile check: 8x8 tiles with > 15 colours (the 4bpp limit) outlined red");
+        }
         // right: zoom
-        if (g.icon_button(row.take_right(14), kIconZoomIn, "Zoom in (Ctrl+wheel)")) cv_.zoom_at(cv_.to_sx(img.w / 2), cv_.to_sy(img.h / 2), Canvas::step_zoom(cv_.zoom, 1));
-        const std::string z = fmt("%.3gx", cv_.zoom);
+        if (g.icon_button(row.take_right(14), kIconZoomIn, "Zoom in (Ctrl+wheel)")) view.zoom_at(zoom_x, zoom_y, Canvas::step_zoom(view.zoom, 1));
+        const std::string z = fmt("%.3gx", view.zoom);
         g.text(row.take_right(Gui::text_w(z)).x, r.y + 4, z, g.th.dim);
-        if (g.icon_button(row.take_right(14), kIconZoomOut, "Zoom out (Ctrl+wheel)")) cv_.zoom_at(cv_.to_sx(img.w / 2), cv_.to_sy(img.h / 2), Canvas::step_zoom(cv_.zoom, -1));
-        if (g.button(row.take_right(24), "fit", Btn{ false, true, false, 0, "Fit the image in view (F)" })) cv_.fitted = false;
+        if (g.icon_button(row.take_right(14), kIconZoomOut, "Zoom out (Ctrl+wheel)")) view.zoom_at(zoom_x, zoom_y, Canvas::step_zoom(view.zoom, -1));
+        if (g.button(row.take_right(24), "fit", Btn{ false, true, false, 0, "Fit in view (F)" })) view.fitted = false;
         // middle: the sheet's name (and size)
         const Rect nm = row.rest();
         const std::string label = base_name(img_path) + fmt("  %dx%d", img.w, img.h);
@@ -432,6 +474,15 @@ private:
     void keys(Host& h) {
         Gui& g = h.gui();
         if (g.text_focus() || h.modal_open()) return;
+        if (collider_mode_) {
+            if (g.hotkey('f')) collider_cv_.fitted = false;
+            if (has_def) {
+                if (g.hotkey(',')) frame_ = (frame_ + frame_count() - 1) % frame_count();
+                if (g.hotkey('.')) frame_ = (frame_ + 1) % frame_count();
+                if (g.hotkey('p')) playing_ = !playing_;
+            }
+            return;
+        }
         for (const ToolInfo& t : kTools) if (g.hotkey(t.key)) { commit_float(); tool_ = t.t; }
         if (g.hotkey('x')) std::swap(fg_, bg_);
         if (g.hotkey('[')) brush_ = std::max(1, brush_ - 1);
@@ -751,16 +802,230 @@ private:
         std::vector<std::string> tabs = { "Colour" };
         if (has_def) tabs.push_back("Clips");
         tabs.push_back("Image");
+        tabs.push_back("AABB");
         side_tab_ = std::min(side_tab_, int(tabs.size()) - 1);
         const int t = g.tabs(cut_top(col, 14), tabs, side_tab_);
         if (t >= 0) side_tab_ = t;
         const std::string& which = tabs[size_t(side_tab_)];
         cut_top(col, 2);
+        const bool show_collider = which == "AABB";
+        if (show_collider && !collider_mode_) {
+            commit_float();
+            if (!collider_.dirty() && collider_.path.empty()) refresh_collider(h);
+            hover_x_ = hover_y_ = -1;
+            collider_cv_.fitted = false;
+        } else if (!show_collider && collider_mode_) finish_collider_drag();
+        collider_mode_ = show_collider;
         if (which == "Colour") draw_colour(h, col);
         else if (which == "Clips") draw_anim(h, col);
+        else if (collider_mode_) draw_collider_panel(h, col);
         else draw_image_info(h, col);
     }
     int side_tab_ = 0;
+
+    void remember_collider_edit(ColliderSize before) {
+        if (before == collider_.size) return;
+        collider_undo_.push_back(before);
+        if (collider_undo_.size() > 200) {
+            collider_undo_.erase(collider_undo_.begin());
+            hist_.erase(std::find(hist_.begin(), hist_.end(), 'b'));
+        }
+        hist_.push_back('b');
+        redo_hist_.clear();
+        collider_redo_.clear();
+    }
+
+    void finish_collider_drag() {
+        if (!collider_axis_) return;
+        collider_axis_ = 0;
+        remember_collider_edit(drag_start_);
+    }
+
+    void select_collider(Host& h) {
+        finish_collider_drag();
+        collider_undo_.clear();
+        collider_redo_.clear();
+        hist_.erase(std::remove(hist_.begin(), hist_.end(), 'b'), hist_.end());
+        redo_hist_.erase(std::remove(redo_hist_.begin(), redo_hist_.end(), 'b'), redo_hist_.end());
+        collider_ = {};
+        collider_cv_.fitted = false;
+        if (prefab_choice_ < 0) return;
+        const ColliderPrefab& selected = prefab_matches_[size_t(prefab_choice_)];
+        const std::string file = join_path(h.root(), selected.file);
+        if (collider_.load(file, selected.type, stem_of(path), h.access(file))) collider_stamp_ = file_stamp(file);
+    }
+
+    void refresh_collider(Host& h) {
+        const ColliderPrefab previous = prefab_choice_ < 0 ? ColliderPrefab{} : prefab_matches_[size_t(prefab_choice_)];
+        const std::string asset = stem_of(path);
+        const auto files = h.files_with({".json", ".sprdef"});
+        collider_def_.clear();
+        if (!has_def) {
+            for (const std::string& rel : files) {
+                if (stem_of(rel) != asset || starts_with(rel, "build/") || rel.find("/build/") != std::string::npos) continue;
+                const std::string file = join_path(h.root(), rel);
+                if (h.access(file) == Access::None) continue;
+                if (lower_ext(rel) == ".sprdef" || SprDoc::is_sprite_json(read_head(file))) {
+                    collider_def_ = file;
+                    break;
+                }
+            }
+        }
+        prefab_matches_ = collider_def_.empty()
+            ? find_collider_prefabs(h.root(), files, asset, [&](const std::string& file) { return h.access(file) != Access::None; })
+            : std::vector<ColliderPrefab>{};
+        prefab_labels_.clear();
+        prefab_choice_ = prefab_matches_.empty() ? -1 : 0;
+        for (size_t i = 0; i < prefab_matches_.size(); ++i) {
+            const ColliderPrefab& match = prefab_matches_[i];
+            if (match == previous) prefab_choice_ = int(i);
+            prefab_labels_.push_back(match.type + " - " + match.file);
+        }
+        select_collider(h);
+    }
+
+    void draw_collider_panel(Host& h, Rect& col) {
+        Gui& g = h.gui();
+        const Rect b = panel_section(g, col, std::max(145, col.h), "PREFAB COLLIDER");
+        if (!collider_.dirty() && !collider_.path.empty() && h.ticks() % 60 == 0 &&
+            (h.access(collider_.path) == Access::None || file_stamp(collider_.path) != collider_stamp_))
+            refresh_collider(h);
+        if (g.button(Rect{ b.x, b.y, b.w, 13 }, collider_.dirty() ? "Revert collider draft" : "Rescan prefabs",
+                     Btn{ false, true, false, 0, "Discard draft changes and read the saved prefab tables" })) {
+            collider_.revert();
+            refresh_collider(h);
+        }
+        int y = b.y + 17;
+        if (!collider_def_.empty()) {
+            g.text(b.x, y, "Use the sprite definition", g.th.dim, kSubText, b.w);
+            if (h.access(collider_def_) != Access::None &&
+                g.button(Rect{ b.x, y + 14, b.w, 13 }, "Open sprite definition", Btn{ false, h.can_open_files() }))
+                h.open_file(collider_def_);
+            return;
+        }
+        if (prefab_choice_ < 0) {
+            g.text(b.x, y, "No matching prefab", g.th.warn, kSubText, b.w);
+            g.text(b.x, y + 11, "Set a prefab's sprite to:", g.th.dim, kSubText, b.w);
+            g.text(b.x, y + 22, stem_of(path), g.th.text, kSubText, b.w);
+            return;
+        }
+        const Rect picker{ b.x, y, b.w, 13 };
+        if (collider_.dirty()) {
+            g.text(b.x, y + 3, prefab_labels_[size_t(prefab_choice_)], g.th.accent, kSubText, b.w);
+            g.tip(picker, "Save (Ctrl+S) or revert before choosing another prefab");
+        } else if (g.dropdown(g.id("prefab collider"), picker, prefab_labels_, prefab_choice_,
+                              "Choose a named prefab that uses this sprite")) select_collider(h);
+        y += 17;
+        if (collider_.path.empty()) {
+            g.text(b.x, y, "Prefab unavailable. Rescan.", g.th.warn, kSubText, b.w);
+            return;
+        }
+        const Access access = h.access(collider_.path);
+        collider_readable_ = access != Access::None;
+        const bool open = access != Access::None && h.document_open(collider_.path);
+        collider_locked_ = access != Access::Write || open;
+        const ColliderSize previous = collider_.size;
+        const ColliderSize effective = previous.effective(has_def ? cell_w() : img.w, has_def ? cell_h() : img.h);
+        bool enabled = effective.enabled;
+        if (collider_locked_ || !collider_.can_toggle)
+            g.text(b.x, y + 2, enabled ? "Collision enabled" : "Collision disabled", g.th.dim, kSubText, b.w);
+        else if (g.checkbox(Rect{ b.x, y, b.w, 13 }, "Collision enabled", enabled))
+            collider_.set_enabled(enabled);
+        y += 16;
+        const auto field = [&](const char* name, int fy, int value, int limit) {
+            g.text(b.x, fy + 3, name, g.th.dim);
+            const Rect r{ b.x + 46, fy, b.w - 46, 13 };
+            if (!collider_locked_ && limit >= 0) {
+                g.int_field(g.id(name), r, value, 0, limit, 1, "Collider size in pixels. Drag the box handles to resize.");
+            } else {
+                g.text(r.x, r.y + 3, std::to_string(value) + (limit < 0 ? " (sprite size)" : ""), g.th.text, kSubText, r.w);
+            }
+            return value;
+        };
+        const int w = field("Width", y, effective.w, collider_.max_w);
+        const int hh = field("Height", y + 16, effective.h, collider_.max_h);
+        collider_.resize(w, hh);
+        remember_collider_edit(previous);
+        y += 35;
+        if (open) g.text(b.x, y, "Close prefab tab to edit", g.th.warn, kSubText, b.w);
+        else if (collider_locked_) g.text(b.x, y, "Prefab is read-only", g.th.warn, kSubText, b.w);
+        else if (collider_.dirty()) g.text(b.x, y, "Ctrl+S saves the prefab", g.th.accent, kSubText, b.w);
+        else g.text(b.x, y, "Drag the box handles", g.th.dim, kSubText, b.w);
+        y += 11;
+        if (collider_.max_w < 0 || collider_.max_h < 0) {
+            g.text(b.x, y, "Add numeric w/h columns", g.th.dim, kSubText, b.w);
+            y += 11;
+        }
+        g.text(b.x, y, "Prefab defaults only", g.th.faint, kSubText, b.w);
+        if (h.can_open_files() && access != Access::None && !collider_.dirty() &&
+            g.button(Rect{ b.x, y + 14, b.w, 13 }, "Open prefab table", Btn{ false, true }))
+            h.open_file(collider_.path);
+    }
+
+    void draw_collider_canvas(Host& h, const Rect& area) {
+        Gui& g = h.gui();
+        Canvas& cv = collider_cv_;
+        const int fw = has_def ? cell_w() : img.w, fh = has_def ? cell_h() : img.h;
+        const bool linked = !collider_.path.empty() && collider_readable_;
+        ColliderSize size = collider_.size.effective(fw, fh);
+        ColliderBounds box = collider_bounds(fw, fh, size);
+        if (cv.needs_fit(area)) {
+            const int x0 = linked ? std::min(0, Canvas::floordiv(box.left, 2)) : 0;
+            const int y0 = linked ? std::min(0, Canvas::floordiv(box.top, 2)) : 0;
+            const int x1 = linked ? std::max(fw, (box.right + 1) / 2) : fw;
+            const int y1 = linked ? std::max(fh, (box.bottom + 1) / 2) : fh;
+            cv.fit(area, x1 - x0, y1 - y0, 24);
+            cv.ox -= cv.scale(x0);
+            cv.oy -= cv.scale(y0);
+        }
+        g.push_clip(area);
+        if (!linked || collider_locked_) finish_collider_drag();
+        if (!collider_axis_) cv.navigate(g, area, g.id("collider pan"), false);
+        const Rect image = cv.rect(0, 0, fw, fh);
+        checkerboard(g, image, 8, kSubFill);
+        int sx = 0, sy = 0;
+        if (has_def) frame_rect(std::clamp(frame_, 0, frame_count() - 1), sx, sy);
+        if (sx + fw <= img.w && sy + fh <= img.h)
+            g.image(image, tex_, sx, sy, fw, fh, rgba(255, 255, 255), kSubImage);
+        if (linked) {
+            const auto screen_x = [&](int x2) { return cv.ox + int(std::ceil(x2 * cv.zoom / 2)); };
+            const auto screen_y = [&](int y2) { return cv.oy + int(std::ceil(y2 * cv.zoom / 2)); };
+            const int cx = cv.to_sx(fw / 2), cy = cv.to_sy(fh / 2);
+            const auto handle = [&](int axis) {
+                return axis == 1 ? Rect{ screen_x(box.right) + 2, cy - 3, 7, 7 }
+                                 : Rect{ cx - 3, screen_y(box.bottom) + 2, 7, 7 };
+            };
+            for (int axis : {1, 2}) {
+                const uint32_t id = g.id(axis == 1 ? "collider width handle" : "collider height handle");
+                if (collider_locked_ || (axis == 1 ? collider_.max_w : collider_.max_h) < 0) continue;
+                const Rect hit = handle(axis).inset(-1);
+                const bool dragging = g.drag(id, hit);
+                if (dragging && g.just_pressed(id)) { collider_axis_ = axis; drag_start_ = collider_.size; }
+                if (collider_axis_ == axis) {
+                    if (axis == 1) collider_.resize(resize_collider_axis(drag_start_.w, g.drag_dx(), cv.zoom, collider_.max_w), size.h);
+                    else collider_.resize(size.w, resize_collider_axis(drag_start_.h, g.drag_dy(), cv.zoom, collider_.max_h));
+                    if (!dragging) finish_collider_drag();
+                    size = collider_.size.effective(fw, fh);
+                    box = collider_bounds(fw, fh, size);
+                }
+                if (g.hover(hit) || dragging) {
+                    g.cursor = axis == 1 ? PHX_CURSOR_SIZE_WE : PHX_CURSOR_SIZE_NS;
+                    g.hint = axis == 1 ? "Drag to resize width around the center" : "Drag to resize height around the center";
+                }
+            }
+            const Rect outline{ screen_x(box.left), screen_y(box.top),
+                                screen_x(box.right) - screen_x(box.left) + 1,
+                                screen_y(box.bottom) - screen_y(box.top) + 1 };
+            const Rgba color = size.enabled ? g.th.good : g.th.faint;
+            g.frame_rect(outline.inset(-1), g.th.bg, kSubOver);
+            g.frame_rect(outline, color, kSubText);
+            g.hline(cx - 3, cy, 7, color, kSubTop);
+            g.vline(cx, cy - 3, 7, color, kSubTop);
+            if (!collider_locked_ && collider_.max_w >= 0) g.frame_rect(handle(1), color, kSubTop);
+            if (!collider_locked_ && collider_.max_h >= 0) g.frame_rect(handle(2), color, kSubTop);
+        }
+        g.pop_clip();
+    }
 
     void draw_colour(Host& h, Rect& col) {
         Gui& g = h.gui();
@@ -1071,6 +1336,10 @@ private:
             if (!st->err.empty()) g.text(body.x, body.y + 32, st->err, g.th.bad, kSubText, body.w);
             const int y = body.bottom() - 14;
             if (g.button(Rect{ body.x, y, 70, 14 }, "Create", Btn{ true })) {
+                if (h.access(def) != Access::Write || h.access(img_path) != Access::Write) {
+                    st->err = "the sprite and sheet must be writable in this project";
+                    return true;
+                }
                 if (pfs::exists(def)) { st->err = base_name(def) + " already exists"; return true; }
                 SprDoc sd;
                 sd.sheet = base_name(img_path); sd.frame_w = st->fw; sd.frame_h = st->fh;

@@ -101,6 +101,7 @@ Status Level::load(App& app, ResourceCache& res, PhysicsWorld* physics, const Le
         }
         cache_[cache_n_++] = MapCache{ opt.map, texture_name, map_, tileset_ };
     }
+    map_name_ = opt.map;
     if (view_.parallax_q16)
         for (uint8_t l = 0; l < view_.layers; ++l)
             r.set_tilemap_parallax(map_, l, s_from_q16(view_.parallax_q16[l * 2 + 0]),
@@ -195,6 +196,7 @@ void Level::unload(App& app) {
         if (sprites_[i].tex != kNoTexture) app.render().unload_texture(sprites_[i].tex);
     if (level_detail::g_active == this) level_detail::g_active = nullptr;
     sprite_count_ = 0; spawned_ = 0; tileset_ = kNoTexture; map_ = kNoTilemap;
+    map_name_ = 0;
     view_ = TilemapView{}; grid_ = TileGrid{}; prefabs_ = TableView{}; spawns_ = SpawnsView{};
 }
 
@@ -232,7 +234,11 @@ void Level::attach_components(ecs::World& w, ecs::Entity e, const PrefabRef& ref
                 continue;
             }
             if (fi.type == FieldType::Hash) {
-                if (const NameHash h = get_hash(ref, key)) std::memcpy(at, &h, sizeof(h));
+                const char* s = get_str(ref, key);
+                if (s && *s) {
+                    const NameHash h = std::strcmp(s, kReflectedHashNone) == 0 ? 0 : fnv1a(s);
+                    std::memcpy(at, &h, sizeof(h));
+                }
                 continue;
             }
             if (!spawns_.has(ref.spawn, key) && !prefabs_.has(key)) continue;   // keep the default

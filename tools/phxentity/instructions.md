@@ -83,6 +83,9 @@ says `name`. The **Record** panel edits the selected record with typed fields: d
 number to scrub it, or click to type. The **Table** panel lists the prefab types and flags
 duplicate names, over-long text, and the baked size per record.
 
+Flow tables have pick-lists for `kind`, `map`, `next`, `music`, and `dialogue`. Use **Enter**,
+double-click, or the Record panel to pick a value, or **F2** to type one manually.
+
 ## Typical workflow
 
 ```bash

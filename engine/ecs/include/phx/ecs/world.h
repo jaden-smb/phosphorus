@@ -77,6 +77,18 @@ public:
 // World — owns entity slots + a type-indexed registry of component sets. Slot storage
 // is carved at create(); each component store is carved from the same arena on first use.
 // ---------------------------------------------------------------------------
+class World;
+struct StoreAllocation {
+    const char* signature;              // the same component signature as the exhaustion diagnostic
+    size_t bytes;                       // committed bytes, including alignment (partial on failure)
+    bool failed;
+};
+using StoreObserver = void (*)(void*, const World&, const StoreAllocation&);
+
+// Optional process-wide observer for profiling lazy stores; called once per allocation attempt.
+// Install before running a world and remove before its context expires. No per-world storage.
+void set_store_observer(StoreObserver, void* user = nullptr);
+
 class World {
 public:
     static Result<World*> create(ArenaAllocator& a, uint32_t max_entities);
@@ -134,14 +146,16 @@ private:
         const TypeId id = type_id<C>();
         PHX_ASSERT_MSG(id < kMaxComponentTypes, "too many component types");
         if (!sets_[id].set) {
-            auto* s = arena_->make<SparseSet<C>>();
-            if (!s || !s->init(*arena_, max_)) {
+            const size_t before = arena_->used();
+            const char* component =
 #if defined(_MSC_VER)
-                store_exhausted(__FUNCSIG__);
+                __FUNCSIG__;
 #else
-                store_exhausted(__PRETTY_FUNCTION__);
+                __PRETTY_FUNCTION__;
 #endif
-            }
+            auto* s = arena_->make<SparseSet<C>>();
+            if (!s || !s->init(*arena_, max_)) store_exhausted(component, before);
+            if (store_observer_) notify_store(component, before, false);
             sets_[id].set    = s;
             sets_[id].remove = [](void* p, Entity e) { static_cast<SparseSet<C>*>(p)->remove(e); };
             used_[used_count_++] = static_cast<uint16_t>(id);
@@ -149,7 +163,10 @@ private:
         return *static_cast<SparseSet<C>*>(sets_[id].set);
     }
 
-    [[noreturn]] void store_exhausted(const char* component) const;
+    friend void set_store_observer(StoreObserver, void*);
+    static StoreObserver store_observer_;
+    void notify_store(const char* component, size_t before, bool failed) const;
+    [[noreturn]] void store_exhausted(const char* component, size_t before) const;
     void queue_despawn(Entity e);
     void remove_from_all(Entity e);
 

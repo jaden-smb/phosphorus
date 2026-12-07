@@ -200,10 +200,31 @@ inline bool build_tmj(BundleWriter& w, const std::string& in, const std::string&
     std::string terr;
     if (!tiled_load(std::string(bytes.begin(), bytes.end()), tm, &terr)) {
         std::fprintf(stderr, "phx: bad Tiled map '%s': %s\n", in.c_str(), terr.c_str()); return false; }
+    const std::string collision = tiled_map_collision_path(in, tm.tileset_image, tm.tileset);
+    std::vector<uint8_t> shared;
+    if (!tiled_read_collision(collision, {tm.tile_w, tm.tile_h, tm.first_gid, tm.tileset_tile_w,
+                                          tm.tileset_tile_h, tm.multiple_tilesets}, shared, &terr)) {
+        std::fprintf(stderr, "phx: bad Tiled map '%s': %s\n", in.c_str(), terr.c_str()); return false;
+    }
+    const bool use_shared = !shared.empty();
+    if (use_shared) tm.tile_flags = std::move(shared);
     const std::string nm = name.empty() ? stem(in) : name;
     std::vector<uint16_t> flat;
     flat.reserve(tm.layers.size() * size_t(tm.width) * size_t(tm.height));
-    for (const auto& L : tm.layers) flat.insert(flat.end(), L.begin(), L.end());
+    for (const auto& layer : tm.layers) {
+        if (!use_shared || tm.first_gid == 1) {
+            flat.insert(flat.end(), layer.begin(), layer.end());
+        } else {
+            for (uint16_t gid : layer) {
+                if (gid && gid < tm.first_gid) {
+                    std::fprintf(stderr, "phx: bad Tiled map '%s': tile GID %u is before the shared tileset's firstgid\n",
+                                 in.c_str(), unsigned(gid));
+                    return false;
+                }
+                flat.push_back(gid ? uint16_t(gid - tm.first_gid + 1) : 0);
+            }
+        }
+    }
     w.add_tilemap(nm, flat.data(), uint16_t(tm.width), uint16_t(tm.height),
                   uint8_t(tm.layers.size()), uint8_t(tm.tile_w), uint8_t(tm.tile_h), tm.tileset,
                   tm.has_parallax() ? &tm.layer_parallax : nullptr,

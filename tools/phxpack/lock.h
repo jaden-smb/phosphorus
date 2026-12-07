@@ -35,11 +35,12 @@ namespace phxtool {
 // Bump when the BAKE LOGIC changes in a way that alters output for identical inputs (new
 // encoders, resample changes, ...). Distinct from kBundleVersion (the on-disk format): either
 // changing invalidates every lock, so stale bundles are re-baked instead of trusted.
-constexpr uint32_t kPhxpackToolVersion = 3;
+constexpr uint32_t kPhxpackToolVersion = 4;
 
 struct LockAsset { uint32_t hash = 0; uint16_t type = 0; };
 struct LockInput {
     std::string path;
+    // Content fingerprint of the input and any authoring dependencies included by its converter.
     uint32_t crc = 0, size = 0;
     std::vector<LockAsset> assets;   // what this input contributed to the bundle
 };

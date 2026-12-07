@@ -1,5 +1,6 @@
 // tools/phxstudio/workspace.cpp — the Studio's Editor workspace (see workspace.h).
 #include "workspace.h"
+#include "asset_files.h"
 #include "pixeldoc.h"
 #include "../phxtmap/editor.h"
 #include "../phxentity/editor.h"
@@ -86,10 +87,10 @@ struct Form {
         return out;
     }
     // OK / Cancel at the bottom. Returns 1 = ok, -1 = cancel, 0 = nothing.
-    int buttons(const char* ok, bool ok_enabled = true) {
+    int buttons(const char* ok, bool ok_enabled = true, bool enter = true) {
         const Rect br{ body.right() - 150, body.bottom() - 14, 70, 14 };
         Btn b; b.enabled = ok_enabled; b.on = ok_enabled;
-        if (g.button(br, ok, b) || (ok_enabled && g.focus() == 0 && g.key(PHX_KEY_ENTER))) return 1;
+        if (g.button(br, ok, b) || (enter && ok_enabled && g.focus() == 0 && g.key(PHX_KEY_ENTER))) return 1;
         if (g.button(Rect{ br.right() + 6, br.y, 70, 14 }, "Cancel") || g.key(PHX_KEY_ESCAPE)) return -1;
         return 0;
     }
@@ -106,6 +107,7 @@ std::string Workspace::rel(Host& h, const std::string& abs) const {
 
 void Workspace::init(Host& h) {
     root_ = h.root();
+    tree.can_read = [&h](const std::string& p) { return h.access(p) != Access::None; };
     tree.open(root_);
     files_cache_.clear();
     filter_.clear();
@@ -385,12 +387,15 @@ void Workspace::draw_explorer(Host& h, const Rect& r0) {
                                MenuItem{ "Image / tileset...", "", true, false, false, kIconFileImage },
                                MenuItem{ "Tilemap...", "", true, false, false, kIconFileMap },
                                MenuItem{ "Data table...", "", true, false, false, kIconFileTable },
-                               MenuItem{ "Code / text file...", "", true, false, false, kIconFileCode } })) {
+                               MenuItem{ "Code / text file...", "", true, false, false, kIconFileCode },
+                               MenuItem::sep(),
+                               MenuItem{ "Import asset...", "", true, false, false, kIconFile } })) {
     case 0: new_sprite(h, dir); break;
     case 1: new_image(h, dir); break;
     case 2: new_map(h, dir); break;
     case 3: new_table(h, dir); break;
     case 4: new_code(h, dir); break;
+    case 6: import_asset(h, dir); break;
     default: break;
     }
     // filter
@@ -413,6 +418,7 @@ void Workspace::draw_explorer(Host& h, const Rect& r0) {
         tree_scroll_ = clamp_scroll(tree_scroll_, int(hits.size()), visible);
         for (int i = 0; i < visible && tree_scroll_ + i < int(hits.size()); ++i) {
             const std::string& p = *hits[size_t(tree_scroll_ + i)].p;
+            if (h.access(tree.abs(p)) == Access::None) continue;
             const Rect rr{ list.x, list.y + i * row_h, list.w, row_h };
             const FileKind k = kind_for(p, lower_ext(p) == ".json" ? read_head(tree.abs(p), 1024) : "");
             if (g.hover(rr)) { g.rect(rr, g.th.hover, kSubWidget); g.hint = p; }
@@ -421,11 +427,16 @@ void Workspace::draw_explorer(Host& h, const Rect& r0) {
             g.text(rr.x + 16, rr.y + 2, b, g.th.text, kSubText, rr.w - 18);
             const int bw = Gui::text_w(b) + 22;
             if (bw < rr.w - 10) g.text(rr.x + bw, rr.y + 2, dir_name(p), g.th.faint, kSubText, rr.w - bw - 2);
+            if (g.right_clicked(rr)) {
+                ctx_path_ = sel_path_ = p; ctx_dir_ = false; sel_dir_ = dir_name(p);
+                g.open_context(g.id("ex-ctx"));
+            }
             if (g.clicked(rr)) { open(h, tree.abs(p)); }
         }
         g.pop_clip();
         g.scrollbar_v(g.id("ex-sb"), sb, int(hits.size()), visible, tree_scroll_);
         if (g.focus() == g.id("ex-filter") && g.key(PHX_KEY_ENTER) && !hits.empty()) open(h, tree.abs(*hits[0].p));
+        explorer_context(h);
         return;
     }
 
@@ -537,6 +548,12 @@ void Workspace::explorer_context(Host& h) {
     items.push_back(MenuItem{ "New file here...", "", true, false, false, kIconFileCode });
     items.push_back(MenuItem::sep());
     items.push_back(MenuItem{ "Copy path", "", true, false, false, kIconCopy });
+    items.push_back(MenuItem::sep());
+    items.push_back(MenuItem{ "Import asset here...", "", true, false, false, kIconFile });
+    if (!ctx_dir_ && asset_extension(lower_ext(ctx_path_))) {
+        items.push_back(MenuItem{ "Rename asset...", "", true, false, false, kIconFile });
+        items.push_back(MenuItem{ "Delete asset...", "", true, false, false, kIconClose });
+    }
     const int hit = g.menu(id, items);
     switch (hit) {
     case 0:
@@ -557,8 +574,131 @@ void Workspace::explorer_context(Host& h) {
     case 10: new_dialogue(h, dir); break;
     case 11: new_code(h, dir); break;
     case 13: phx_desktop_clipboard_set(ctx_path_.c_str()); h.toast("copied " + ctx_path_); break;
+    case 15: import_asset(h, dir); break;
+    case 16: change_asset_file(h, ctx_path_, false); break;
+    case 17: change_asset_file(h, ctx_path_, true); break;
     default: break;
     }
+}
+
+void Workspace::import_asset(Host& h, const std::string& dir) {
+    struct State { std::string source, folder, error; };
+    auto st = std::make_shared<State>();
+    st->folder = new_folder(h, dir);
+    h.modal("Import asset", 460, 144, [this, &h, st](Gui& g, Rect body) {
+        Form f(g, body);
+        g.text_field(g.id("import-source"), f.row("Source"), st->source, "e.g. incoming/hero.png", kFieldLive);
+        g.text_field(g.id("import-folder"), f.row("Copy to"), st->folder, "(workspace root)", kFieldLive);
+        f.note("Copy one author file from a path Studio can read, into an existing folder. "
+               "In project mode, stage the file inside the project first.", g.th.dim);
+        f.note("Linked sheets and other dependencies are not copied.", g.th.dim);
+        const int hit = f.buttons("Import", !st->source.empty());
+        if (hit < 0) return false;
+        if (hit > 0) {
+            const std::string source = tree.abs(st->source);
+            const std::string dest = join_path(tree.abs(st->folder), base_name(source));
+            const AssetAccess access = [&h](const std::string& p) { return h.access(p); };
+            if (access(source) == Access::None || access(dest) != Access::Write) {
+                st->error = "Import needs a readable source and a writable destination";
+                f.note(st->error, g.th.warn);
+                return true;
+            }
+            const std::string src_key = canon_path(source), dst_key = canon_path(dest);
+            const auto dirty = [&](const auto& doc) {
+                return doc->dirty() && (doc->path == src_key || doc->path == dst_key);
+            };
+            st->error = std::any_of(docs.begin(), docs.end(), dirty) ? "Save or close the edited file first"
+                                                                   : change_asset(access, AssetAction::Import, source, dest);
+            if (st->error.empty()) {
+                h.file_saved(dest);
+                sel_path_ = rel(h, canon_path(dest)); sel_dir_ = dir_name(sel_path_);
+                tree.reveal(sel_path_);
+                h.toast("Imported " + sel_path_, Toast::Good);
+                return false;
+            }
+        }
+        if (!st->error.empty()) f.note(st->error, g.th.bad);
+        return true;
+    });
+}
+
+void Workspace::change_asset_file(Host& h, const std::string& file, bool deleting) {
+    if (any_dirty()) {
+        h.toast("Save or close edited tabs before scanning asset references", Toast::Warn);
+        return;
+    }
+    const std::string source = tree.abs(file);
+    if (h.access(source) != Access::Write) { h.toast("Asset is not writable", Toast::Warn); return; }
+    struct State {
+        std::string file, source, name, scan_error, error;
+        std::vector<AssetUse> uses;
+        int scroll = 0;
+    };
+    const AssetAccess access = [&h](const std::string& p) { return h.access(p); };
+    const auto index = AssetIndex::scan(root_, access);
+    auto st = std::make_shared<State>(State{file, source, stem_of(file), index.scan_error, {}, index.used_by(file)});
+    h.modal(deleting ? "Delete asset" : "Rename asset", 500, 248, [this, &h, deleting, access, st](Gui& g, Rect body) {
+        Form f(g, body);
+        g.text(body.x, f.y, st->file, g.th.text, kSubText, body.w);
+        f.y += 13;
+        if (!deleting)
+            g.text_field(g.id("asset-new-name"), f.row("New stem"), st->name, nullptr, kFieldLive | kFieldSelectAll);
+        f.note(deleting ? "Delete this file permanently? References will remain."
+                        : "References are listed for manual review; no other file will change.", g.th.warn);
+        f.note("Used by (saved author data only; game code is not scanned):", g.th.dim);
+        g.text(body.x, f.y, st->scan_error, g.th.warn, kSubText, body.w);
+        f.y += 11;
+        Rect list{body.x, f.y, body.w, std::max(0, body.bottom() - f.y - 32)};
+        const Rect sb = cut_right(list, 5);
+        const int visible = std::max(1, list.h / 12);
+        const int total = int(st->uses.size());
+        g.wheel_scroll(list, st->scroll, total, visible);
+        g.scrollbar_v(g.id("asset-refs"), sb, total, visible, st->scroll);
+        g.push_clip(list);
+        if (total == 0) g.text(list.x, list.y, "No references found", g.th.dim);
+        for (int i = 0; i < visible && i + st->scroll < total; ++i) {
+            const auto& use = st->uses[size_t(i + st->scroll)];
+            const Rect row{list.x, list.y + i * 12, list.w, 12};
+            const std::string label = use.file + " : " + use.field;
+            g.text(row.x, row.y, label, g.th.text, kSubText, row.w);
+            g.tip(row, label);
+        }
+        g.pop_clip();
+        if (total && g.button({body.x, body.bottom() - 14, 94, 14}, "Copy used by")) {
+            std::string text;
+            for (const auto& use : st->uses) text += use.file + " : " + use.field + "\n";
+            phx_desktop_clipboard_set(text.c_str());
+        }
+        if (!st->error.empty()) g.text(body.x, body.bottom() - 26, st->error, g.th.warn, kSubText, body.w);
+        const bool valid = !st->name.empty() && clean_stem(st->name) == st->name && st->name != stem_of(st->file);
+        const int hit = f.buttons(deleting ? "Delete" : "Rename", deleting || valid, false);
+        if (hit < 0) return false;
+        if (hit == 0) return true;
+        if (any_dirty()) { st->error = "Save or close edited tabs first"; return true; }
+        const auto latest = AssetIndex::scan(root_, access);
+        auto uses = latest.used_by(st->file);
+        if (uses != st->uses || st->scan_error != latest.scan_error) {
+            st->uses = std::move(uses);
+            st->scan_error = latest.scan_error;
+            st->scroll = 0;
+            st->error = "Scan changed on disk. Review the list and confirm again.";
+            return true;
+        }
+        const auto action = deleting ? AssetAction::Delete : AssetAction::Rename;
+        const std::string dest = deleting ? "" : join_path(dir_name(st->source), st->name + pfs::path(st->file).extension().string());
+        const std::string old = canon_path(st->source);
+        st->error = change_asset(access, action, st->source, dest);
+        if (!st->error.empty()) return true;
+        bool was_open = false;
+        for (size_t i = docs.size(); i-- > 0;)
+            if (docs[i]->path == old) { close_now(h, int(i)); was_open = true; }
+        recent.erase(std::remove(recent.begin(), recent.end(), old), recent.end());
+        h.file_saved(deleting ? st->source : dest);
+        sel_path_ = deleting ? "" : rel(h, dest);
+        if (!deleting && was_open) open(h, dest);
+        h.toast(deleting ? "Deleted " + st->file : "Renamed to " + sel_path_, Toast::Good);
+        return false;
+    });
 }
 
 void Workspace::draw_welcome(Host& h, const Rect& r) {

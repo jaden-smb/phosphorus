@@ -488,7 +488,7 @@ EDITORS_SRC := $(APP_SRC) engine/audio/src/mixer.cpp engine/resource/src/cache.c
                engine/runtime/src/level.cpp engine/runtime/src/behaviours.cpp engine/runtime/src/component_schema.cpp \
                tools/common/ttf_text.cpp tests/suites/editors_test.cpp
 EDITORS_OBJ := $(patsubst %.cpp,$(HOSTOBJ)/%.o,$(EDITORS_SRC))
-EDITORS_OBJ += $(HOSTOBJ)/tools/phxstudio/ed_map.o $(HOSTOBJ)/tools/phxstudio/ed_sprite.o
+EDITORS_OBJ += $(addprefix $(HOSTOBJ)/tools/phxstudio/,ed_map.o ed_sprite.o ed_table.o)
 EDITORS     := $(BUILD)/phx_editors
 
 # The render smoke links the front end + software backend + null platform framebuffer.
@@ -790,7 +790,8 @@ play: game game-assets
 game-debug: game game-assets
 	@command -v gdb >/dev/null 2>&1 || { echo "gdb not found: install it (MSYS2: pacman -S mingw-w64-ucrt-x86_64-gdb; Linux: your package manager)"; exit 1; }
 	@echo "debugging $(GAME_NAME) under gdb (a crash prints its backtrace here)"
-	@cd "$(GAME_DIR)" && gdb -q -batch -ex run -ex "thread apply all bt" --args "./build/$(GAME_NAME)"
+	@cd "$(GAME_DIR)" && gdb -q -batch --return-child-result \
+	  -ex "set filename-display absolute" -ex run -ex "thread apply all bt" --args "./build/$(GAME_NAME)"
 
 # --- GUI editors (SDL) ----------------------------------------------------------------------
 # phxtmap / phxentity: Phosphorus Studio's own map and table panels (tools/phxstudio/ed_map.cpp,
@@ -1442,7 +1443,17 @@ $(PHXNEW): $(HOSTOBJ)/tools/phxstudio/new_main.o
 
 phxnew: $(PHXNEW)
 
-project-check: $(PHXNEW) $(PHXSPRITE) $(PHXTILE) $(PHXSND) $(PHXBIN) $(PHXPACK)
+.PHONY: project-check-play-from
+project-check-play-from: $(PHXNEW) $(PHXSPRITE) $(PHXTILE) $(PHXSND) $(PHXBIN) $(PHXPACK)
+	@rm -rf $(BUILD)/projcheck-play-from
+	@./$(PHXNEW) $(BUILD)/projcheck-play-from/game 'Play From Check' >/dev/null
+	@python3 tools/common/test_project_play_from.py $(BUILD)/projcheck-play-from/game
+	@$(MAKE) -s --no-print-directory game-assets PROJECT=$(BUILD)/projcheck-play-from/game TIER=2 >/dev/null
+	@PHX_PLAY_FROM_MAP="miner's cave" PHX_PLAY_FROM=104,92 $(MAKE) -s --no-print-directory project-run \
+	  PROJECT=$(BUILD)/projcheck-play-from/game PROFILE=desktop BUNDLE=phxp PROJRUN_ENTRY=$(GAME_ENTRY_OBJ) PROJCHECK_FRAMES=1
+	@grep -F 'Play from here: PASS' "$(BUILD)/projcheck-play-from/game/build/run-desktop/run.log"
+
+project-check: $(PHXNEW) $(PHXSPRITE) $(PHXTILE) $(PHXSND) $(PHXBIN) $(PHXPACK) project-check-play-from
 	@rm -rf $(BUILD)/projcheck
 	@./$(PHXNEW) $(PROJCHECK_DIR) 'Project "Check"\' >/dev/null
 	@$(MAKE) -s --no-print-directory game-assets PROJECT=$(PROJCHECK_DIR) TIER=2 >/dev/null
@@ -1453,7 +1464,7 @@ project-check: $(PHXNEW) $(PHXSPRITE) $(PHXTILE) $(PHXSND) $(PHXBIN) $(PHXPACK)
 	@$(MAKE) -s --no-print-directory project-run PROJECT=$(PROJCHECK_DIR) PROFILE=gba BUNDLE=t0.phxp TIER=gba_sim GAME_RENDER=ppu ARENA_MAX_PERCENT=70
 	@$(MAKE) -s --no-print-directory project-run PROJECT=$(PROJCHECK_DIR) PROFILE=gba BUNDLE=t0.phxp TIER=gba_sim GAME_RENDER=ppu RELOAD_STRESS=1
 	@$(MAKE) -s --no-print-directory project-run PROJECT=$(PROJCHECK_DIR) PROFILE=psp BUNDLE=t1.phxp
-	@python3 tools/common/test_project_ecs_budget.py "$(PROJCHECK_DIR)/build/run-gba"
+	@python3 tools/common/test_project_ecs_budget.py "$(PROJCHECK_DIR)/build"
 	@$(MAKE) -s --no-print-directory project-schema PROJECT=$(PROJCHECK_DIR)
 	@echo "PROJECT PASS"
 
@@ -1483,7 +1494,7 @@ project-run: game-console-check $(PROJRUN_OBJ)
 	@cp "$(GAME_OUT)/$(GAME_NAME).$(BUNDLE)" "$(PROJRUN_DIR)/build/$(GAME_NAME).phxp"
 	@cd "$(PROJRUN_DIR)" && PHX_MAX_FRAMES=$(PROJCHECK_FRAMES) PHX_PROFILE=$(PROFILE) $(if $(RELOAD_STRESS),PHX_RELOAD_BUNDLE="build/$(GAME_NAME).phxp") \
 	  $(if $(ARENA_MAX_PERCENT),PHX_ARENA_MAX_PERCENT=$(ARENA_MAX_PERCENT)) \
-	  $(if $(BUDGET_REPORT),PHX_BUDGET_REPORT="$(BUDGET_REPORT)" PHX_BUDGET_FRAMES=$(PROJCHECK_FRAMES),PHX_EXPECT_AUDIO=1) \
+	  $(if $(BUDGET_REPORT),PHX_BUDGET_REPORT="$(BUDGET_REPORT)" PHX_BUDGET_FRAMES=$(PROJCHECK_FRAMES)) \
 	  ./game > run.log 2>&1; \
 	  rc=$$?; if [ $$rc -ne 0 ] || { [ -z "$(BUDGET_REPORT)" ] && grep -qE '\]\[(ERROR|WARN)' run.log; }; then \
 	    cat run.log; echo "  FAIL $(GAME_NAME) on the $(PROFILE) profile (exit $$rc)"; exit 1; fi
@@ -1509,18 +1520,20 @@ game-export: game-check
 
 # A project's BUDGETS, measured: bake it for every tier, then run it headlessly under each target's
 # profile (PC, GBA on the PPU model in fixed point, PSP) for BUDGET_FRAMES frames of scripted play,
-# writing <project>/build/budget-<target>.json (phx/runtime/budget.h: arena, frame scratch,
-# entities, sprites per frame, sounds, warnings) for Phosphorus Studio's Budget view.
+# writing <project>/build/budget-<target>.json (phx/runtime/budget.h: arena and ECS store costs,
+# frame scratch, entities, sprites per frame, sounds, warnings) for Phosphorus Studio's Budget view.
 #   make project-budget PROJECT=path [BUDGET_FRAMES=1800]
 BUDGET_FRAMES ?= 1800
 project-budget: game-console-check $(PHXSPRITE) $(PHXTILE) $(PHXSND) $(PHXBIN) $(PHXPACK)
 	@for t in 2 0 1; do $(MAKE) -s --no-print-directory game-assets PROJECT="$(GAME_DIR)" TIER=$$t >/dev/null || exit 1; done
-	@$(MAKE) -s --no-print-directory project-run PROJECT="$(GAME_DIR)" PROFILE=desktop BUNDLE=phxp \
-	  PROJCHECK_FRAMES=$(BUDGET_FRAMES) BUDGET_REPORT="$(GAME_OUT)/budget-desktop.json"
-	@$(MAKE) -s --no-print-directory project-run PROJECT="$(GAME_DIR)" PROFILE=gba BUNDLE=t0.phxp TIER=gba_sim GAME_RENDER=ppu \
-	  PROJCHECK_FRAMES=$(BUDGET_FRAMES) BUDGET_REPORT="$(GAME_OUT)/budget-gba.json"
-	@$(MAKE) -s --no-print-directory project-run PROJECT="$(GAME_DIR)" PROFILE=psp BUNDLE=t1.phxp \
-	  PROJCHECK_FRAMES=$(BUDGET_FRAMES) BUDGET_REPORT="$(GAME_OUT)/budget-psp.json"
+	@rm -f "$(GAME_OUT)/budget-desktop.json" "$(GAME_OUT)/budget-gba.json" "$(GAME_OUT)/budget-psp.json"
+	@rc=0; $(MAKE) -s --no-print-directory project-run PROJECT="$(GAME_DIR)" PROFILE=desktop BUNDLE=phxp \
+	  PROJCHECK_FRAMES=$(BUDGET_FRAMES) BUDGET_REPORT="$(GAME_OUT)/budget-desktop.json" || rc=1; \
+	$(MAKE) -s --no-print-directory project-run PROJECT="$(GAME_DIR)" PROFILE=gba BUNDLE=t0.phxp TIER=gba_sim GAME_RENDER=ppu \
+	  PROJCHECK_FRAMES=$(BUDGET_FRAMES) BUDGET_REPORT="$(GAME_OUT)/budget-gba.json" || rc=1; \
+	$(MAKE) -s --no-print-directory project-run PROJECT="$(GAME_DIR)" PROFILE=psp BUNDLE=t1.phxp \
+	  PROJCHECK_FRAMES=$(BUDGET_FRAMES) BUDGET_REPORT="$(GAME_OUT)/budget-psp.json" || rc=1; \
+	exit $$rc
 	@echo "budget: $(GAME_OUT)/budget-desktop.json, budget-gba.json, budget-psp.json (Phosphorus Studio: Budget)"
 
 resource: $(RESOURCE)

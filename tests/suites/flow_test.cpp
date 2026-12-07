@@ -45,7 +45,7 @@ const char* kPrefabs =
 "  \"fields\":[ {\"name\":\"type\",\"type\":\"str16\"}, {\"name\":\"w\",\"type\":\"u8\"}, {\"name\":\"h\",\"type\":\"u8\"},"
 "              {\"name\":\"body\",\"type\":\"u8\"}, {\"name\":\"layer\",\"type\":\"u16\"}, {\"name\":\"mask\",\"type\":\"u16\"},"
 "              {\"name\":\"components\",\"type\":\"str64\"}, {\"name\":\"Pickup_value\",\"type\":\"i16\"} ],"
-"  \"records\":[ {\"type\":\"player\",\"w\":6,\"h\":8,\"body\":1,\"layer\":1,\"mask\":14,\"components\":\"PlatformerController\"},"
+"  \"records\":[ {\"type\":\"player\",\"w\":6,\"h\":8,\"body\":1,\"layer\":1,\"mask\":14,\"components\":\"PlatformerController CameraFollow\"},"
 "               {\"type\":\"coin\",\"w\":4,\"h\":4,\"layer\":2,\"mask\":1,\"components\":\"Pickup\",\"Pickup_value\":2},"
 "               {\"type\":\"door\",\"w\":4,\"h\":8,\"layer\":8,\"mask\":1,\"components\":\"Exit\"},"
 "               {\"type\":\"spike\",\"w\":4,\"h\":8,\"layer\":4,\"mask\":1,\"components\":\"Hazard\"} ] }";
@@ -101,8 +101,8 @@ bool bake() {
     write_file("build/f_prefabs.json", kPrefabs);
     auto map = [](const char* path, bool one) {                // a floor, then the spawns
         phxtool::TmapDoc d = phxtool::TmapDoc::blank(16, 6, 8, 8, "font");
-        for (int x = 0; x < 16; ++x) d.set_tile(0, x, 5, 1);
-        d.set_tile_flag(1, kTileSolid);
+        for (int x = 0; x < 16; ++x) d.set_tile(0, x, 5, 2);  // visible '!' glyph
+        d.set_tile_flag(2, kTileSolid);
         d.add_spawn("player", 20, 36);
         if (one) { d.add_spawn("coin", 40, 36); d.add_spawn("door", 64, 36); }
         else     { d.add_spawn("spike", 60, 36); }
@@ -200,6 +200,40 @@ struct HudGame final : Game {
         }
     }
 };
+
+struct OverlayGame final : Game {
+    GameFlow flow;
+    void on_start(App& app) override {
+        auto* res = ResourceCache::create(app.mem().persistent()).unwrap();
+        check(res->mount(app.platform(), "build/f_flow.phxp") == Status::Ok &&
+              flow.start(app, *res) == Status::Ok, "start project overlay fixture");
+        set_start_override(88, 36);
+        check(flow.go(app, "two"_hash), "enter level with a scrolled camera");
+        check(flow.behaviours().camera().pos.x > s_from_int(0), "project HUD fixture scrolls the viewport");
+    }
+    void on_render(App& app, scalar) override {
+        constexpr Rgba ink = rgba(255, 214, 110), fill = rgba(230, 80, 80), empty = rgba(60, 40, 40);
+        flow.render(app);
+        const phx_soft_fb fb = phx_gfx_soft_lock(app.platform()->gfx());
+        const std::vector<uint32_t> base(fb.pixels, fb.pixels + size_t(fb.w) * fb.h);
+        flow.render(app, [&](UI& ui, vec2 origin) {
+            ui.text(origin + vec2{s_from_int(4), s_from_int(16)}, flow.font(), "HP **", ink);
+            ui.bar({origin + vec2{s_from_int(4), s_from_int(40)}, {s_from_int(40), s_from_int(3)}},
+                   s_from_q16(32768), fill, empty);
+        });
+        const auto pixel = [&](int x, int y) { return fb.pixels[y * fb.w + x]; };
+        check(pixel(5, 17) == ink, "project's H glyph uses the flow font at the HUD position");
+        check(base[41 * fb.w + 11] == rgba(255, 255, 255) && pixel(11, 41) == fill &&
+              pixel(23, 41) == fill && pixel(24, 41) == empty && pixel(43, 41) == empty,
+              "project's half-full bar layers over the world with an exact split");
+        bool rest_unchanged = true;
+        for (int y = 0; y < fb.h; ++y)
+            for (int x = 0; x < fb.w; ++x)
+                if (!(x >= 4 && x < 44 && ((y >= 16 && y < 24) || (y >= 40 && y < 43))))
+                    rest_unchanged &= pixel(x, y) == base[y * fb.w + x];
+        check(rest_unchanged, "project HUD leaves the rest of the flow frame intact");
+    }
+};
 } // namespace
 
 int main() {
@@ -238,6 +272,11 @@ int main() {
     App hud_app(cfg);
     static HudGame hud;
     check(hud_app.run(&hud) == 0, "render all HUD boundary fixtures");
+
+    cfg.width = 96;
+    App overlay_app(cfg);
+    static OverlayGame overlay;
+    check(overlay_app.run(&overlay) == 0, "render a project HUD within the stock flow frame");
 
     std::printf("flow_test: %d checks, %d failures\n", g_checks, g_fail);
     std::printf(g_fail ? "FLOW FAIL\n\n" : "FLOW PASS\n\n");

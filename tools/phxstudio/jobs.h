@@ -66,13 +66,14 @@ public:
     JobRunner& operator=(const JobRunner&) = delete;
 
     // Queue a launch. A launch already queued or running is not queued twice.
-    void enqueue(int id, const std::string& label, const std::string& command) {
+    bool enqueue(int id, const std::string& label, const std::string& command) {
         std::lock_guard<std::mutex> lk(mu_);
         const JobState st = results_[id].state;
-        if (st == JobState::Queued || (st == JobState::Running && running_id_ == id)) return;
+        if (st == JobState::Queued || (st == JobState::Running && running_id_ == id)) return false;
         queue_.push_back(Pending{ id, label, command });
         results_[id].state = JobState::Queued;
         cv_.notify_one();
+        return true;
     }
 
     // Signal the running job's whole process group (TERM; on Windows, terminate its Job Object).
@@ -229,7 +230,7 @@ private:
             r.seconds = secs;
             r.state = stop_requested_ ? JobState::Stopped : (code == 0 ? JobState::Pass : JobState::Fail);
             char tail[160];
-            std::snprintf(tail, sizeof(tail), "== %s: %s (exit %d) in %.1f s ==\n\n", job.label.c_str(),
+            std::snprintf(tail, sizeof(tail), "\n== %s: %s (exit %d) in %.1f s ==\n", job.label.c_str(),
                           r.state == JobState::Pass ? "PASS" : r.state == JobState::Stopped ? "stopped" : "FAIL",
                           code, secs);
             out_ += tail;

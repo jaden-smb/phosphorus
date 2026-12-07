@@ -9,8 +9,10 @@
 //   + / -  (Shift: 10)             step a number                          Delete clear the cell
 //   Ctrl+D duplicate record · Ctrl+Enter insert a record · right-click a header / row number
 #include "host.h"
-#include "components.h"            // the game's reflected components (build/components.json)
+#include "component_inspector.h"
+#include "flow_choices.h"
 #include "../phxentity/editor.h"
+#include "collision_picker.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -27,29 +29,6 @@ using phxtool::BinDoc;
 class TableView final : public DocView {
 public:
     BinDoc doc;
-    // The game's reflected components, as `make game` exported them to build/components.json.
-    phxstudio::CompSchema schema_;
-    int64_t schema_stamp_ = -1;
-    uint64_t schema_checked_ = ~uint64_t(0);
-
-    void refresh_schema(Host& h) {
-        if (schema_checked_ != ~uint64_t(0) && h.ticks() - schema_checked_ < 30) return;   // twice a second
-        schema_checked_ = h.ticks();
-        const std::string p = join_path(h.root(), "build/components.json");
-        const int64_t st = file_stamp(p);
-        if (st == schema_stamp_) return;
-        schema_stamp_ = st;
-        schema_ = phxstudio::CompSchema{};
-        if (!st) return;
-        std::string text;
-        if (FILE* f = std::fopen(p.c_str(), "rb")) {
-            char buf[16384];
-            size_t n;
-            while ((n = std::fread(buf, 1, sizeof(buf), f)) > 0) text.append(buf, n);
-            std::fclose(f);
-        }
-        phxstudio::CompSchema::parse(text, schema_);
-    }
 
     bool load(const std::string& p, std::string* err) {
         path = p;
@@ -109,6 +88,7 @@ public:
         g.push_id(id_);
         if (want_add_field_) { want_add_field_ = false; add_field_dialog(h); }
         clamp_cursor();
+        flow_ = is_flow_table(doc, path);
         Rect r = area;
         g.rect(r, g.th.bg, kSubBg);
         const Rect bar = cut_top(r, 18);
@@ -125,10 +105,13 @@ private:
     int row_ = 0, col_ = 0;
     int top_ = 0, left_ = 0;                  // first visible row, horizontal scroll (px)
     bool editing_ = false;
+    bool flow_ = false;
     std::string edit_text_;
     bool follow_ = false;
     bool want_add_field_ = false;
     int ctx_col_ = -1, ctx_row_ = -1;
+    ComponentSchemaCache schema_;
+    int component_scroll_ = 0, component_row_ = -1;
 
     template <class F> void edit(F f) { doc.push_undo(); f(); }
     void clamp_cursor() {
@@ -161,9 +144,79 @@ private:
         if (!select_all) g.edit().move_to(int(initial.size()), false);
     }
 
+    bool pickable(size_t col) const { return flow_ && flow_choice_column(doc, col) != FlowChoice::None; }
+
+    bool pick(Host& h, size_t row, size_t col) {
+        if (!pickable(col) || row >= doc.records.size()) return false;
+        const auto column = flow_choice_column(doc, col);
+        std::vector<std::string> assets;
+        if (column != FlowChoice::Kind && column != FlowChoice::Next)
+            assets = flow_asset_names(column, h.root(), h.files_with({".tmj", ".tmcsv", ".wav", ".sfx", ".song", ".dlg"}),
+                                      [&](const std::string& p) { return h.access(p); });
+        struct State { std::vector<std::string> values; std::string filter; int selected = 0, scroll = 0; bool first = true; };
+        auto state = std::make_shared<State>();
+        state->values = flow_choices(doc, col, assets);
+        const auto current = std::find(state->values.begin(), state->values.end(), doc.str_cell(row, col));
+        if (current != state->values.end()) state->selected = int(current - state->values.begin());
+        h.modal("Choose " + doc.fields[col].name, 380, 218, [this, row, col, state](Gui& g, Rect body) {
+            if (g.key(PHX_KEY_ESCAPE)) return false;
+            const bool accept = g.key(PHX_KEY_ENTER);
+            const bool down = g.key(PHX_KEY_DOWN), up = g.key(PHX_KEY_UP);
+            if (g.text_field(g.id("choice-filter"), cut_top(body, 14), state->filter, "Filter choices...", kFieldLive))
+                state->selected = state->scroll = 0;
+            cut_top(body, 3);
+            std::vector<const std::string*> matches;
+            for (const auto& v : state->values)
+                if (state->filter.empty() || fuzzy_score(state->filter, v) >= 0) matches.push_back(&v);
+            const int count = int(matches.size());
+            const int visible = std::max(1, body.h / 13);
+            if (down || up) state->selected = std::clamp(state->selected + int(down) - int(up), 0, std::max(0, count - 1));
+            if (down || up || state->first)
+                state->scroll = std::clamp(state->scroll, std::max(0, state->selected - visible + 1), state->selected);
+            state->first = false;
+            const Rect sb = cut_right(body, 5);
+            g.wheel_scroll(body, state->scroll, count, visible);
+            g.scrollbar_v(g.id("choice-scroll"), sb, count, visible, state->scroll);
+            auto choose = [&](int i) {
+                const auto& value = *matches[size_t(i)];
+                if (doc.str_cell(row, col) != value) edit([&] { doc.set_str(row, col, value); });
+                return false;
+            };
+            if (accept && state->selected < count) return choose(state->selected);
+            for (int i = state->scroll; i < count && i < state->scroll + visible; ++i) {
+                const Rect r{body.x, body.y + (i - state->scroll) * 13, body.w, 13};
+                if (i == state->selected || g.hover(r)) g.rect(r, i == state->selected ? g.th.sel : g.th.hover, kSubWidget);
+                const auto& v = *matches[size_t(i)];
+                g.text(r.x + 4, r.y + 2, v.empty() ? "(default)" : v, g.th.text, kSubText, r.w - 8);
+                if (g.clicked(r)) return choose(i);
+            }
+            if (count == 0) g.text(body.x + 4, body.y + 2, "No matching choices", g.th.dim);
+            return true;
+        });
+        return true;
+    }
+
     void step(int64_t d) {
         if (doc.records.empty() || doc.field_is_str(size_t(col_))) return;
         edit([&] { doc.step(size_t(row_), size_t(col_), d); });
+    }
+
+    bool collision_column(size_t col) const {
+        const auto type_col = doc.name_field();
+        return type_col < doc.fields.size() && doc.fields[type_col].name == "type" && col < doc.fields.size() &&
+               collision_bits_field(doc.fields[col].name) && BinDoc::valid_type(doc.fields[col].type);
+    }
+
+    bool pick_collision(Host& h, size_t row, size_t col) {
+        if (!collision_column(col) || row >= doc.records.size()) return false;
+        int64_t lo, hi;
+        BinDoc::type_range(doc.fields[col].type, lo, hi);
+        const auto old = doc.records[row][col];
+        pick_collision_bits(h, "Collision " + doc.fields[col].name, uint16_t(old), collision_editable_bits(lo, hi),
+            [this, row, col, old, lo, hi](uint16_t bits) {
+                edit([&] { doc.set_cell_text(row, col, std::to_string(collision_store_bits(old, bits, lo, hi))); });
+            });
+        return true;
     }
 
     // Is there an unused key-down for k (without consuming it)?
@@ -176,6 +229,7 @@ private:
         Gui& g = h.gui();
         if (h.modal_open() || editing_) return;
         if (g.text_focus()) return;                          // struct-name field etc.
+        if (peek(g, PHX_KEY_ENTER) && pick_collision(h, size_t(row_), size_t(col_))) { g.key(PHX_KEY_ENTER); return; }
         const int nr = int(doc.records.size()), nc = int(doc.fields.size());
         auto mv = [&](int dr, int dc) { row_ = std::max(0, std::min(nr - 1, row_ + dr)); col_ = std::max(0, std::min(nc - 1, col_ + dc)); follow_ = true; };
         if (g.key(PHX_KEY_UP)) mv(-1, 0);
@@ -190,7 +244,11 @@ private:
         if (g.key(PHX_KEY_END, kCtrl)) mv(nr, nc);
         if (g.key(PHX_KEY_PAGE_UP)) mv(-10, 0);
         if (g.key(PHX_KEY_PAGE_DOWN)) mv(10, 0);
-        if (g.key(PHX_KEY_ENTER) || g.key(PHX_KEY_F2)) begin_edit(g, doc.cell_text(size_t(row_), size_t(col_)), false);
+        if (g.key(PHX_KEY_ENTER)) {
+            if (pick(h, size_t(row_), size_t(col_))) return;
+            begin_edit(g, doc.cell_text(size_t(row_), size_t(col_)), false);
+        }
+        if (g.key(PHX_KEY_F2)) begin_edit(g, doc.cell_text(size_t(row_), size_t(col_)), false);
         if (g.key(PHX_KEY_ENTER, kCtrl)) { edit([&] { doc.insert_record(size_t(row_), false); }); follow_ = true; }
         if (g.key('d', kCtrl)) dup();
         if (g.key(PHX_KEY_DELETE) && nr) {
@@ -311,7 +369,12 @@ private:
                                                            doc.fields[size_t(f)].type.c_str(), BinDoc::str_capacity(doc.fields[size_t(f)].type));
                 if (is_str) g.text(cr.x + 4, y + 2, t, c, kSubText, cr.w - 6);
                 else g.text(cr.right() - 4 - std::min(Gui::text_w(t), cr.w - 6), y + 2, t, c, kSubText, cr.w - 6);   // numbers right-aligned
-                if (g.double_clicked(cr)) { row_ = rec; col_ = f; begin_edit(g, t, false); g.in->pressed &= ~kMouseL; }
+                if (cur && pickable(size_t(f)) && g.hover(cr)) g.hint = "Enter or double-click: pick a value; F2: edit text";
+                if (g.double_clicked(cr)) {
+                    row_ = rec; col_ = f;
+                    if (!pick(h, size_t(rec), size_t(f))) begin_edit(g, t, false);
+                    g.in->pressed &= ~kMouseL;
+                }
                 else if (g.clicked(cr)) { row_ = rec; col_ = f; editing_ = false; }
             }
             g.pop_clip();
@@ -384,15 +447,66 @@ private:
         }
     }
 
+    void draw_components(Host& h, Rect& col) {
+        Gui& g = h.gui();
+        const auto& schema = schema_.get(h);
+        const size_t rec = size_t(row_);
+        if (component_row_ != row_) { component_row_ = row_; component_scroll_ = 0; }
+        int count = 0;
+        for (const auto& c : schema.comps)
+            count += 1 + (record_has_component(doc, rec, c.name) ? int(c.fields.size()) : 0);
+        const int height = std::min(std::max(0, col.h / 2), 18 + std::max(2, count) * kComponentRow);
+        Rect b = panel_section(g, col, height, "COMPONENTS");
+        if (schema.comps.empty()) {
+            g.text(b.x, b.y, "Declare with PHX_COMPONENT,", g.th.faint, kSubText, b.w);
+            g.text(b.x, b.y + 10, "then Run > Build", g.th.faint, kSubText, b.w);
+            return;
+        }
+        b = component_scroll_rows(g, b, g.id("component-scroll"), count, component_scroll_);
+        g.push_id(g.id("component-record", row_));
+        int index = 0;
+        auto next = [&] { return Rect{ b.x, b.y + (index++ - component_scroll_) * kComponentRow, b.w, 13 }; };
+        auto visible = [&](const Rect& r) { return r.y >= b.y && r.y + kComponentRow <= b.bottom(); };
+        for (const auto& c : schema.comps) {
+            bool on = record_has_component(doc, rec, c.name);
+            const Rect header = next();
+            if (visible(header) && g.checkbox(header, c.name, on,
+                                             "Attach this component with its C++ defaults; unticking keeps authored values")) {
+                edit([&] { set_record_component(doc, rec, c, on); });
+                break;  // row layout changes next frame
+            }
+            if (!on) continue;
+            for (const auto& f : c.fields) {
+                Rect r = next();
+                if (!visible(r)) continue;
+                cut_left(r, 10);
+                const std::string column = comp_column(c.name, f.name);
+                const size_t fi = component_field_index(doc, column);
+                const std::string def = f.default_text();
+                std::string val = doc.has_cell(rec, fi) ? doc.cell_text(rec, fi) : def;
+                const FieldEdit action = component_field_widget(g, r, g.id(column.c_str()), f.name, f, val,
+                                                               val != def, "Reset to C++ default");
+                if (action != FieldEdit::Unchanged) edit([&] {
+                    const size_t field = ensure_component_field(doc, c, f, column);
+                    doc.set_cell_text(rec, field, action == FieldEdit::Reset ? def : val);
+                });
+            }
+        }
+        g.pop_id();
+    }
+
     void draw_side(Host& h, const Rect& r0) {
         Gui& g = h.gui();
         Rect col = r0;
         g.rect(col, g.th.panel, kSubFill);
         g.vline(col.x, col.y, col.h, g.th.line);
         cut_left(col, 1);
+        const size_t nc = doc.name_field();
+        if (nc < doc.fields.size() && !doc.records.empty()) draw_components(h, col);
         // record inspector
         const int nf = int(doc.fields.size());
-        Rect b = panel_section(g, col, std::min(col.h - 70, 18 + nf * 16 + 4), doc.records.empty() ? "RECORD" : fmt("RECORD %d", row_));
+        Rect b = panel_section(g, col, std::max(0, std::min(col.h - 55, 18 + nf * 16 + 4)),
+                               doc.records.empty() ? "RECORD" : fmt("RECORD %d", row_));
         if (!doc.records.empty()) {
             int y = b.y;
             for (int f = 0; f < nf && y + 13 <= b.bottom(); ++f) {
@@ -400,7 +514,13 @@ private:
                 g.text(b.x, y + 3, fl.name, f == col_ ? g.th.accent : g.th.dim, kSubText, 60);
                 const Rect fr{ b.x + 62, y, b.w - 62, 13 };
                 const uint32_t fid = g.id("insp", f);
-                if (doc.field_is_str(size_t(f))) {
+                if (pickable(size_t(f))) {
+                    const auto& v = doc.str_cell(size_t(row_), size_t(f));
+                    if (g.button(fr, v.empty() ? "(default)" : v, Btn{false, true, false, kIconChevronDown, "Choose a flow value"})) {
+                        col_ = f;
+                        pick(h, size_t(row_), size_t(f));
+                    }
+                } else if (doc.field_is_str(size_t(f))) {
                     std::string v = doc.str_cell(size_t(row_), size_t(f));
                     if (g.text_field(fid, fr, v, "", 0, type_help(fl.type).c_str())) edit([&] { doc.set_str(size_t(row_), size_t(f), v); });
                 } else if (doc.field_is_flt(size_t(f))) {
@@ -410,56 +530,26 @@ private:
                     int64_t lo, hi;
                     BinDoc::type_range(fl.type, lo, hi);
                     int64_t v = doc.records[size_t(row_)][size_t(f)];
-                    if (g.int_field(fid, fr, v, lo, hi, 1, (type_help(fl.type) + " - drag, wheel or type").c_str()))
+                    if (collision_column(size_t(f))) {
+                        if (g.button(fr, fmt("0x%04X", unsigned(uint16_t(v))), Btn{false, true, false, kIconChevronDown, "Choose collision bits"})) {
+                            col_ = f;
+                            pick_collision(h, size_t(row_), size_t(f));
+                        }
+                    } else if (g.int_field(fid, fr, v, lo, hi, 1, (type_help(fl.type) + " - drag, wheel or type").c_str()))
                         edit([&] { doc.set_cell_text(size_t(row_), size_t(f), std::to_string(v)); });
                 }
                 if (g.clicked(Rect{ b.x, y, 60, 13 })) col_ = f;
                 y += 16;
             }
         }
-        // components (prefab tables): the game's reflected components on this record
-        const size_t nc = doc.name_field();
-        if (nc < doc.fields.size() && !doc.records.empty()) {
-            refresh_schema(h);
-            int rows = 1;
-            for (const auto& c : schema_.comps)
-                rows += 1 + (phxstudio::record_has_component(doc, size_t(row_), c.name) ? int(c.fields.size()) : 0);
-            Rect cb = panel_section(g, col, std::min(col.h - 70, 14 + rows * 11), "COMPONENTS");
-            int y = cb.y;
-            if (schema_.comps.empty()) {
-                g.text(cb.x, y, "none yet: declare them in code with", g.th.faint, kSubText, cb.w);
-                g.text(cb.x, y + 9, "PHX_COMPONENT, then Run > Build", g.th.faint, kSubText, cb.w);
-            }
-            for (size_t k = 0; k < schema_.comps.size() && y + 11 <= cb.bottom(); ++k) {
-                const phxstudio::CompSchema::Comp& c = schema_.comps[k];
-                const bool on = phxstudio::record_has_component(doc, size_t(row_), c.name);
-                const Rect tr{ cb.x, y, cb.w, 11 };
-                if (g.button(Rect{ tr.x, tr.y, 11, 10 }, on ? "x" : "", Btn{ on, true, false, 0,
-                             on ? "Remove it from this prefab (its values stay)" : "Add it: use C++ defaults for new values" })) {
-                    doc.push_undo();
-                    if (!phxstudio::set_record_component(doc, size_t(row_), c, !on)) doc.drop_undo();
-                }
-                g.text(tr.x + 15, tr.y + 2, c.name, on ? g.th.text : g.th.dim, kSubText, tr.w - 60);
-                g.text(tr.right() - 44, tr.y + 2, fmt("%u field%s", unsigned(c.fields.size()), c.fields.size() == 1 ? "" : "s"), g.th.faint);
-                y += 11;
-                if (!on) continue;
-                for (const auto& f : c.fields) {
-                    if (y + 11 > cb.bottom()) break;
-                    const std::string colname = phxstudio::comp_column(c.name, f.name);
-                    size_t fi = doc.fields.size();
-                    for (size_t q = 0; q < doc.fields.size(); ++q) if (doc.fields[q].name == colname) fi = q;
-                    const std::string val = doc.has_cell(size_t(row_), fi) ? doc.cell_text(size_t(row_), fi) : "-";
-                    g.text(tr.x + 15, y + 1, f.name + " = " + val, g.th.faint, kSubText, cb.w - 15);
-                    if (fi < doc.fields.size() && g.clicked(Rect{ tr.x, y, cb.w, 11 })) col_ = int(fi);
-                    y += 11;
-                }
-            }
-        }
         // prefab / validation
         Rect pb = panel_section(g, col, std::max(40, col.h), "TABLE");
         int y = pb.y;
         const std::vector<std::string> names = doc.name_column();
-        if (nc < doc.fields.size()) {
+        if (flow_) {
+            g.text(pb.x, y, "Flow table: Enter to pick, F2 to type", g.th.good, kSubText, pb.w);
+            y += 11;
+        } else if (nc < doc.fields.size()) {
             g.text(pb.x, y, fmt("prefab table: %zu types", names.size()), g.th.good);
             y += 10;
             g.text(pb.x, y, "(the '" + doc.fields[nc].name + "' column names them)", g.th.faint, kSubText, pb.w);

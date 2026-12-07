@@ -78,9 +78,9 @@ public:
     // with the world), e.g. from Tiled's parallaxx/parallaxy. The Q16 table is appended — and
     // the header flag set — only when some factor differs from 1, so bundles without parallax
     // stay byte-identical to the old format.
-    // `tile_flags`: optional per-tile collision flags (kTileFlag*, indexed by tile index),
-    // e.g. from Tiled tileset per-tile properties. Same rule: appended — 4-aligned, a uint32
-    // count then the bytes — and flagged only when some flag is non-zero.
+    // `tile_flags`: optional per-tile collision table (kTileFlag*, indexed by tile index).
+    // A non-empty table is appended 4-aligned (count then bytes), even when all zeros:
+    // an explicit all-decoration tileset must not fall back to legacy all-solid behavior.
     void add_tilemap(const std::string& name, const uint16_t* indices,
                      uint16_t w, uint16_t h, uint8_t layers,
                      uint8_t tile_w, uint8_t tile_h, const std::string& tileset,
@@ -93,9 +93,7 @@ public:
         bool want_par = false;
         if (parallax)
             for (auto& p : *parallax) if (p.first != 1.0 || p.second != 1.0) want_par = true;
-        bool want_flags = false;
-        if (tile_flags)
-            for (uint8_t f : *tile_flags) if (f) want_flags = true;
+        const bool want_flags = tile_flags && !tile_flags->empty();
         if (want_par)   mh.flags |= phx::kTilemapHasParallax;
         if (want_flags) mh.flags |= phx::kTilemapHasTileFlags;
 

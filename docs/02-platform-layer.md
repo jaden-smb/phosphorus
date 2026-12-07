@@ -108,7 +108,8 @@ engine/platform/src/
   which is what the GL 1.1 immediate-mode backend (`docs/03` §6) needs. No Vulkan surface:
   a Vulkan backend is an explicit non-goal (`docs/03` §6 records the decision).
 - `clock_ns` → `SDL_GetPerformanceCounter` scaled.
-- `poll_input` → `SDL_PollEvent` accumulated into `phx_input_raw`.
+- `pump_events` collects SDL events. `poll_input` maps held physical keys and gamepad
+  buttons into `phx_input_raw`.
 - `open`/`map` → stdio read-once into a heap buffer; `map` returns that stable pointer.
   There is deliberately **no OS mmap** (`mmap`/`MapViewOfFile`) — the seam contract is
   "map returns a stable view for the mount's lifetime", not how it's backed, and a
@@ -160,6 +161,27 @@ typedef struct phx_input_raw {
 GBA maps its 10 keys into `buttons`; PSP maps Cross/Circle/etc. + analog nub into
 `axis[0..1]`; PC maps keyboard+mouse+gamepad. The **canonical button order is defined
 once** so a game's `Button::Jump` means the same thing everywhere.
+
+### Desktop keyboard bindings
+
+Set `PHX_KEY_BINDINGS` to a text file when starting a desktop game, for example
+`PHX_KEY_BINDINGS=/path/to/keys.cfg make play PROJECT=path/to/game`. The desktop backends
+read it at boot. Each line replaces the keys for one canonical button:
+
+```ini
+# Jump with J or Space, and unbind Select on the keyboard.
+A = J, Space
+Select =
+```
+
+Button names are `Up`, `Down`, `Left`, `Right`, `A`, `B`, `X`, `Y`, `L`, `R`, `Start`,
+and `Select`. Key names use physical US keyboard positions, not translated key labels:
+letters, digits, `Up`/`Down`/`Left`/`Right`, `Space`, `Enter`, `Tab`, `F1`–`F12`,
+`LeftShift`/`RightShift`, and names such as `Comma`, `Period`, and `KEnter` for keypad Enter.
+Names are case-insensitive. Unlisted buttons keep their defaults. An invalid file is ignored
+with a warning. Gamepads, desktop shortcuts, and Esc-to-quit keep their existing behavior.
+Host code can load the same format explicitly via `phx_desktop_load_key_bindings` in
+`phx/platform/desktop.h`; in-game `InputMap` remapping still works on the resulting buttons.
 
 ## 5. Conformance: every backend passes the same tests
 

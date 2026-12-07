@@ -1,4 +1,4 @@
-/* phx/platform/desktop.h — the DESKTOP-ONLY extension of the platform seam, for tools.
+/* phx/platform/desktop.h — the DESKTOP-ONLY extension of the platform seam.
  *
  * The game-facing seam (platform.h: phx_input_raw, 12 canonical buttons, one pointer button)
  * is deliberately console-shaped and stays untouched. Editors need more: a key-event stream
@@ -15,7 +15,7 @@
  *
  * No SDL type leaks through this header; key codes are Phosphorus's own (printable keys are
  * their lower-case ASCII code, so shortcuts are layout-aware: Ctrl+Z is the key LABELLED Z).
- * Gameplay code must never include this — it is for host tools (tools/) only. */
+ * Gameplay code must never include this; desktop tools and boot configuration use it. */
 #ifndef PHX_PLATFORM_DESKTOP_H
 #define PHX_PLATFORM_DESKTOP_H
 
@@ -77,6 +77,15 @@ typedef enum phx_cursor {
 /* 1 when the linked backend implements this extension with a real window (sdl), 0 for the
  * scripted null queue. Tools may use it to skip window-only niceties in headless runs. */
 int  phx_desktop_available(void);
+
+/* Replace the keyboard-to-canonical-button table. The file contains lines such as
+ * `A = J, Space` (up to four physical keys per button, names case-insensitive).
+ * Unlisted buttons keep their defaults; an empty right side unbinds the button.
+ * Blank lines and # comments are ignored. NULL or "" restores defaults. Returns 1 on
+ * success; an unreadable/invalid file returns 0 and leaves the table unchanged.
+ * At platform init the desktop backends start with defaults and load PHX_KEY_BINDINGS
+ * if set. Controller bindings and the layout-aware desktop event stream are unaffected. */
+int  phx_desktop_load_key_bindings(const char* path);
 
 /* Pop the oldest pending event into *out. Returns 1 if one was written, 0 when the queue is
  * empty. Events accumulate across pump_events() calls until drained (bounded ring: when it
